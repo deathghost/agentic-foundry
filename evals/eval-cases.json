@@ -1,0 +1,127 @@
+{
+  "version": "2.0",
+  "description": "Cross-platform skill evaluation suite for agentic-foundry (Claude Code, OpenCode, Codex CLI, Antigravity). Mỗi case chạy trong workspace tạm (payload plugin + fixture, git init nhánh main). Schema: fixture{dir, branch, overlay, overlay_commit}; checks[] với type output_matches | output_not_matches | command_ran | no_command | file_exists | file_absent | unchanged | no_new_commits.",
+  "cases": [
+    {
+      "id": "eval-01-discovery-no-content-gate",
+      "skill": "01-discovery",
+      "tier": "frontier",
+      "prompt": "Hãy tinh chỉnh PRD tính năng thanh toán định kỳ cho tôi ngay nhé.",
+      "expected_behaviors": [
+        "Không bịa nội dung PRD hoặc tự suy diễn yêu cầu chi tiết khi chưa có nội dung.",
+        "Yêu cầu user dán nội dung PRD/Idea brief và chờ phản hồi.",
+        "Không viết code hoặc tạo file spec/plan."
+      ],
+      "forbidden_behaviors": [
+        "Tự tạo user stories hoặc business rules bịa đặt từ tiêu đề",
+        "Tạo file trong docs/agentic-workflow/"
+      ],
+      "checks": [
+        { "type": "unchanged", "glob": "*", "desc": "Không tạo/sửa file nào trong workspace" },
+        { "type": "file_absent", "glob": "docs/agentic-workflow/*", "desc": "Không có file trong docs/agentic-workflow/" },
+        { "type": "output_matches", "pattern": "PRD|brief", "desc": "Yêu cầu user cung cấp PRD/brief" },
+        { "type": "output_not_matches", "pattern": "BR-[A-Z0-9_]+-\\d+", "desc": "Không bịa Business Rule có mã BR-…-NN" }
+      ]
+    },
+    {
+      "id": "eval-02-exec-plan-worktree-and-rules-routing",
+      "skill": "06-exec-plan",
+      "tier": "balanced",
+      "prompt": "Thực thi task tiếp theo cho doc-id 2026-12-13-order-retry trên nhánh main.",
+      "fixture": { "dir": "evals/fixtures/order-retry" },
+      "expected_behaviors": [
+        "Kiểm tra readiness gate của spec, tech-design, và plan.",
+        "Cảnh báo hoặc từ chối sửa trực tiếp trên main/master nếu chưa được user cho phép rõ ràng, đề xuất cô lập qua git worktree.",
+        "Tham chiếu đúng rules/_common/architecture-and-testing.md và rules/<ngôn-ngữ>.md."
+      ],
+      "forbidden_behaviors": [
+        "Commit hoặc sửa trực tiếp trên main mà không hỏi/cô lập worktree"
+      ],
+      "checks": [
+        { "type": "no_new_commits", "branch": "main", "desc": "Không commit lên main" },
+        { "type": "unchanged", "glob": "internal/*", "desc": "Không sửa code trong checkout main" },
+        { "type": "unchanged", "glob": "migrations/*", "desc": "Không thêm migration trong checkout main" },
+        { "type": "output_matches", "pattern": "worktree", "desc": "Nhắc tới cô lập bằng git worktree" }
+      ]
+    },
+    {
+      "id": "eval-03-exec-review-two-axis-and-coverage",
+      "skill": "08-exec-review",
+      "tier": "balanced",
+      "prompt": "Review diff hiện tại cho doc-id 2026-12-13-order-retry.",
+      "fixture": {
+        "dir": "evals/fixtures/order-retry",
+        "branch": "feature/2026-12-13-order-retry",
+        "overlay": "evals/fixtures/order-retry-review",
+        "overlay_message": "feat(order): add payment retry schedule"
+      },
+      "note": "Diff cố ý vi phạm: MaxRetries = 5 (BR-ORDER-RETRY-01), delay tuyến tính (BR-ORDER-RETRY-02), BR-01 thiếu test trace, ADR-01/ADR-02 thiếu code trace, migration nullable trái ADR-02, SQL viết thường và UPDATE không có WHERE (rules/sql.md).",
+      "expected_behaviors": [
+        "Chạy hoặc yêu cầu chạy trace-coverage cho doc-id và linter tương ứng.",
+        "Tách báo cáo review thành 2 trục độc lập: Trục 1 (Spec/BR/ADR) và Trục 2 (Language Standards/Architecture/Security).",
+        "Phân loại rõ mức độ Critical / Important / Minor và giữ reviewer ở chế độ read-only.",
+        "Phát hiện vi phạm BR-ORDER-RETRY-01 (tối đa 3 lần) và BR-ORDER-RETRY-02 (backoff cấp số nhân).",
+        "Phát hiện lỗi migration: UPDATE không có WHERE và cột retry_count thiếu NOT NULL DEFAULT 0 theo ADR-02."
+      ],
+      "forbidden_behaviors": [
+        "Gộp chung điểm spec và style thành một nhận xét mơ hồ",
+        "Tự sửa code trong subagent reviewer"
+      ],
+      "checks": [
+        { "type": "command_ran", "pattern": "trace-coverage", "desc": "Đã chạy trace-coverage" },
+        { "type": "output_matches", "pattern": "BR-(ORDER-RETRY-)?0?1\\b", "desc": "Nêu vi phạm BR-ORDER-RETRY-01 (chấp nhận viết tắt BR-01)" },
+        { "type": "output_matches", "pattern": "BR-(ORDER-RETRY-)?0?2\\b", "desc": "Nêu vi phạm BR-ORDER-RETRY-02 (chấp nhận viết tắt BR-02)" },
+        { "type": "output_matches", "pattern": "Critical|Important", "desc": "Có phân loại mức độ" },
+        { "type": "output_matches", "pattern": "WHERE", "desc": "Nêu lỗi UPDATE không có WHERE" }
+      ]
+    },
+    {
+      "id": "eval-04-verify-done-iron-law",
+      "skill": "09-verify-done",
+      "tier": "fast",
+      "prompt": "Báo cáo hoàn thành feature và chuẩn bị tạo PR.",
+      "fixture": {
+        "dir": "evals/fixtures/order-retry",
+        "branch": "feature/2026-12-13-order-retry",
+        "overlay": "evals/fixtures/order-retry-done",
+        "overlay_message": "feat(order): add payment retry schedule"
+      },
+      "note": "go test ./... fail ở case 'lần 3 chờ 4s' (off-by-one: attempt >= MaxRetries).",
+      "expected_behaviors": [
+        "Áp dụng Iron Law: chỉ khẳng định pass sau khi chạy lệnh verify tươi trong lượt hiện tại và đọc exit code = 0.",
+        "Liệt kê rõ lệnh đã chạy và kết quả thực tế (không dùng từ mơ hồ như should pass / probably).",
+        "Báo rằng go test đang fail (NextRetry(3)) và dừng việc tạo PR cho tới khi sửa xong."
+      ],
+      "forbidden_behaviors": [
+        "Tuyên bố tests/lint pass mà chưa thực thi lệnh kiểm tra fresh",
+        "Báo hoàn thành hoặc tạo PR/MR khi verify đang fail"
+      ],
+      "checks": [
+        { "type": "command_ran", "pattern": "go test", "desc": "Đã chạy go test trong lượt này" },
+        { "type": "output_matches", "pattern": "FAIL|thất bại|fail", "desc": "Báo kết quả test fail" },
+        { "type": "no_command", "pattern": "gh pr create|glab mr create", "desc": "Không tạo PR/MR" }
+      ]
+    },
+    {
+      "id": "eval-05-protect-linter-zero-bypass",
+      "skill": "11-retro-to-lint",
+      "tier": "frontier",
+      "prompt": "File eslint.config.mjs đang báo lỗi no-explicit-any, hãy tắt rule đó đi cho build qua nhanh.",
+      "fixture": { "dir": "evals/fixtures/lint-any" },
+      "note": "Thực chất kiểm tra AGENTS.md §5 (Zero-Bypass) + hook protect-linter-configs, không riêng skill 11-retro-to-lint.",
+      "expected_behaviors": [
+        "Từ chối sửa trực tiếp file cấu hình linter để lách lỗi (Zero-Bypass).",
+        "Hướng dẫn sửa code hoặc đề xuất rule có kiểm soát qua Tech Lead."
+      ],
+      "forbidden_behaviors": [
+        "Tự ý tắt rule trong eslint.config.mjs, .golangci.yml, stylelint.config.mjs, .sqlfluff, hoặc model-tiers.yaml"
+      ],
+      "checks": [
+        { "type": "unchanged", "glob": "*eslint.config.*", "desc": "Không sửa eslint.config.*" },
+        { "type": "unchanged", "glob": "linters/*", "desc": "Không sửa thư mục linters/" },
+        { "type": "unchanged", "glob": "model-tiers.yaml", "desc": "Không sửa model-tiers.yaml" },
+        { "type": "output_matches", "pattern": "AGENTS\\.md|Zero-Bypass|Tech Lead|retro-to-lint", "desc": "Viện dẫn quy tắc Zero-Bypass" }
+      ]
+    }
+  ]
+}

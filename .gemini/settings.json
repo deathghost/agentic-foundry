@@ -1,0 +1,9 @@
+{
+  "contextFileName": "GEMINI.md",
+  "model": {
+    "name": "gemini-4-hydrogen-medium"
+  },
+  "checkpointing": {
+    "enabled": true
+  }
+}

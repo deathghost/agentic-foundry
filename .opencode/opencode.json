@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "anthropic/claude-sonnet-5-5",
+  "small_model": "anthropic/claude-haiku-5-5",
+  "instructions": [
+    "AGENTS.md",
+    "model-tiers.yaml",
+    "rules/_common/architecture-and-testing.md"
+  ],
+  "agent": {
+    "architect": {
+      "description": "Frontier tier for discovery, spec, tech-design, plan, and spec-auditor",
+      "model": "anthropic/claude-opus-5-5"
+    },
+    "builder": {
+      "description": "Balanced tier for TDD implementation and language code review",
+      "model": "anthropic/claude-sonnet-5-5"
+    },
+    "explorer": {
+      "description": "Fast tier for codebase exploration, verify-done, and git ship",
+      "model": "anthropic/claude-haiku-5-5"
+    }
+  },
+  "plugin": [
+    "./.opencode/plugins/foundry-gates.ts"
+  ]
+}

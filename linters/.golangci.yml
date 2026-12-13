@@ -1,0 +1,45 @@
+version: "2"
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - ineffassign
+    - wrapcheck
+    - errorlint
+    - contextcheck
+    - bodyclose
+    - gosec
+    - gocyclo
+    - revive
+    - depguard
+
+linters-settings:
+  gocyclo:
+    min-complexity: 15
+  depguard:
+    rules:
+      domain-isolation:
+        files:
+          - "**/internal/domain/**"
+        deny:
+          - pkg: "net/http"
+            desc: "Domain layer must not depend on net/http"
+          - pkg: "database/sql"
+            desc: "Domain layer must not depend on database/sql"
+          - pkg: "$all/internal/transport"
+            desc: "Domain must not import transport"
+          - pkg: "$all/internal/repository"
+            desc: "Domain must not import repository"
+      service-isolation:
+        files:
+          - "**/internal/service/**"
+        deny:
+          - pkg: "$all/internal/transport"
+            desc: "Service must not import transport"

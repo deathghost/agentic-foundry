@@ -1,0 +1,17 @@
+# OpenAI Codex CLI configuration for Agentic Foundry
+model = "gpt-6.2-sol"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+project_doc_fallback_filenames = ["AGENTS.md", "CLAUDE.md"]
+
+[profiles.frontier]
+model = "gpt-6.3-astra"
+
+[profiles.balanced]
+model = "gpt-6.2-sol"
+
+[profiles.fast]
+model = "gpt-6-luna"
+
+[sandbox_workspace_write]
+network_access = true

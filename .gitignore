@@ -1,0 +1,31 @@
+# Kết quả chạy eval (log, report) — sinh lại được bằng scripts/run-skill-evals.*
+evals/reports/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# Cache toolchain/CLI
+.cache/
+.gocache/
+.codex-gocache/
+
+# Cấu hình local của từng máy
+.claude/settings.local.json
+*.local.json
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.log

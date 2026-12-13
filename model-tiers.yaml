@@ -1,0 +1,65 @@
+# Agentic Foundry Plugin — Model Tier Routing Configuration
+# Tối ưu token & chi phí bằng cách gán đúng model theo từng bước/subagent.
+
+version: "1.2"
+
+tiers:
+  # Tier 1 (Frontier / Architect): Suy luận kiến trúc sâu, viết Spec/Design/Plan, Audit Spec
+  frontier:
+    description: "Dùng cho discovery, viết spec, tech-design, lập plan, spec-auditor và retro-to-lint."
+    claude: "claude-opus-5-5"
+    opencode: "anthropic/claude-opus-5-5"
+    codex: "gpt-6.3-astra"
+    antigravity: "gemini-4-neon-high"
+
+  # Tier 2 (Balanced / Builder): Sinh code TDD, viết BDD/Step-defs, review code theo chuẩn ngôn ngữ
+  balanced:
+    description: "Dùng cho implement từng task TDD, sinh step definitions, và review code chuyên sâu."
+    claude: "claude-sonnet-5-5"
+    opencode: "anthropic/claude-sonnet-5-5"
+    codex: "gpt-6.2-sol"
+    antigravity: "gemini-4-hydrogen-medium"
+
+  # Tier 3 (Fast / Scout): Tra cứu codebase, đọc log verify, grep/check trace, git ship
+  fast:
+    description: "Dùng cho codebase exploration, thu thập ngữ cảnh, kiểm tra trace/lint và ship."
+    claude: "claude-haiku-5-5"
+    opencode: "anthropic/claude-haiku-5-5"
+    codex: "gpt-6-luna"
+    antigravity: "gemini-4-hydrogen-low"
+
+step_routing:
+  01-discovery:
+    orchestrator: frontier
+    three_amigos_subagents: balanced
+  02-write-spec:
+    orchestrator: frontier
+  03-write-bdd:
+    orchestrator: balanced
+  04-write-technical-design:
+    orchestrator: frontier
+    codebase_explorer: fast
+  05-to-plan:
+    orchestrator: frontier
+    codebase_explorer: fast
+  06-exec-plan:
+    orchestrator: balanced
+  06b-subagent-driven-execution:
+    orchestrator: balanced
+    implementer_subagent: balanced
+    spec_reviewer_subagent: frontier
+    quality_reviewer_subagent: balanced
+    explorer_subagent: fast
+  07-gen-steps:
+    orchestrator: balanced
+  08-exec-review:
+    spec_auditor: frontier
+    language_reviewers: balanced
+  09-verify-done:
+    orchestrator: fast
+  10-ship:
+    orchestrator: fast
+  11-retro-to-lint:
+    orchestrator: frontier
+  12-eval-skills:
+    orchestrator: frontier

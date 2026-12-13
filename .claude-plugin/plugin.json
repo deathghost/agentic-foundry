@@ -1,0 +1,9 @@
+{
+  "name": "agentic-foundry",
+  "version": "2.0.0",
+  "description": "10-step spec-driven agentic engineering workflow with multi-language architecture rules, linters, and 2-axis code review (Go, Java, TS, JSX, Vue, CSS, SQL).",
+  "author": {
+    "name": "Agentic Foundry"
+  },
+  "keywords": ["agentic-workflow", "spec-driven", "tdd", "code-review", "golang", "java", "typescript", "vue", "sql"]
+}
