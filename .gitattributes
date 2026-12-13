@@ -1,0 +1,5 @@
+* text=auto
+
+# Script chạy bằng bash/python phải giữ LF, kể cả khi checkout trên Windows
+*.sh text eol=lf
+*.py text eol=lf
