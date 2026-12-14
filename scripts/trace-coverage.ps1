@@ -19,10 +19,10 @@ if (-not (Test-Path $specFile)) {
 }
 
 $specContent = Get-Content -Path $specFile -Raw -Encoding UTF8
-$brMatches = [regex]::Matches($specContent, "BR-[A-Z0-9_-]+")
+$brMatches = [regex]::Matches($specContent, "BR-[A-Z0-9_-]*[0-9]")
 $brIds = @($brMatches | ForEach-Object { $_.Value } | Sort-Object -Unique)
 
-# ADR-ID phải kết thúc bằng chữ số để không bắt nhầm chữ "ADR-ID" trong văn bản.
+# BR-ID và ADR-ID phải kết thúc bằng chữ số để không bắt nhầm chữ "ADR-ID" trong văn bản.
 # KHÔNG ghi ADR-ID/BR-ID cụ thể trong comment của script: script nằm trong repo nên sẽ bị đếm như một trace giả.
 $designFile = Join-Path "docs/agentic-workflow/tech-designs" "$DocId.md"
 $adrIds = @()

@@ -1,0 +1,72 @@
+--- a/linters/.golangci.yml
++++ b/linters/.golangci.yml
+@@ -19,27 +19,30 @@
+     - gocyclo
+     - revive
+     - depguard
+-
+-linters-settings:
+-  gocyclo:
+-    min-complexity: 15
+-  depguard:
+-    rules:
+-      domain-isolation:
+-        files:
+-          - "**/internal/domain/**"
+-        deny:
+-          - pkg: "net/http"
+-            desc: "Domain layer must not depend on net/http"
+-          - pkg: "database/sql"
+-            desc: "Domain layer must not depend on database/sql"
+-          - pkg: "$all/internal/transport"
+-            desc: "Domain must not import transport"
+-          - pkg: "$all/internal/repository"
+-            desc: "Domain must not import repository"
+-      service-isolation:
+-        files:
+-          - "**/internal/service/**"
+-        deny:
+-          - pkg: "$all/internal/transport"
+-            desc: "Service must not import transport"
++  # golangci-lint v2: cấu hình từng linter nằm dưới linters.settings (khóa linters-settings của v1 bị bỏ qua).
++  settings:
++    gocyclo:
++      min-complexity: 15
++    depguard:
++      rules:
++        # depguard chỉ khớp pkg theo tiền tố và chỉ hiểu biến $gostd; $all/$test chỉ dùng cho files.
++        # BẮT BUỘC: thay module path giả trong các mục pkg bên dưới bằng module path trong go.mod (README §3,
++        # kiểm tra bằng scripts/check-golangci-config.sh hoặc .ps1).
++        domain-isolation:
++          files:
++            - "**/internal/domain/**"
++          deny:
++            - pkg: "net/http"
++              desc: "Domain layer must not depend on net/http"
++            - pkg: "database/sql"
++              desc: "Domain layer must not depend on database/sql"
++            - pkg: "example.com/your-module/internal/transport"
++              desc: "Domain must not import transport"
++            - pkg: "example.com/your-module/internal/repository"
++              desc: "Domain must not import repository"
++        service-isolation:
++          files:
++            - "**/internal/service/**"
++          deny:
++            - pkg: "example.com/your-module/internal/transport"
++              desc: "Service must not import transport"
+--- a/linters/.sqlfluff
++++ b/linters/.sqlfluff
+@@ -4,10 +4,10 @@
+ max_line_length = 120
+ exclude_rules = LT05
+ 
+-[sqlfluff:capitalisation.keywords]
++[sqlfluff:rules:capitalisation.keywords]
+ capitalisation_policy = upper
+ 
+-[sqlfluff:capitalisation.identifiers]
++[sqlfluff:rules:capitalisation.identifiers]
+ extended_capitalisation_policy = lower
+ 
+ [sqlfluff:rules:aliasing.table]

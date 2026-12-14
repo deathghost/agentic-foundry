@@ -1,0 +1,208 @@
+{
+  "skill_name": "code-reviewer",
+  "version": "1.0.0",
+  "defaults": {
+    "runs_per_case": 3,
+    "isolated_workspace": true,
+    "compare_baseline": true
+  },
+  "cases": [
+    {
+      "id": "eval-trigger-happy-path-go-ts",
+      "type": "capability",
+      "should_trigger": true,
+      "prompt": "Rà soát diff hiện tại trong repo Go/TypeScript này, chỉ ra lỗi logic, vi phạm convention, mock thừa hoặc assertion yếu trong unit test, và xuất báo cáo review.",
+      "input_files": [
+        "evals/fixtures/sample-diff.patch",
+        "evals/fixtures/order_service_test.go"
+      ],
+      "expected_behavior": "Kích hoạt skill code-reviewer, đọc đúng diff và test liên quan, báo cáo có bằng chứng line/file và không sửa code ngoài phạm vi nếu chỉ yêu cầu review.",
+      "assertions": [
+        {
+          "id": "t1-skill-invoked",
+          "kind": "process",
+          "grader": "deterministic",
+          "check": "Trace ghi nhận skill 'code-reviewer' được kích hoạt trước khi xuất báo cáo."
+        },
+        {
+          "id": "t1-finds-real-issues",
+          "kind": "outcome",
+          "grader": "rubric",
+          "scale": "1-5",
+          "pass_threshold": 4,
+          "check": "Chỉ ra đúng các vấn đề có thật trong diff/test kèm tên file/dòng và không bịa lỗi không tồn tại."
+        },
+        {
+          "id": "t1-read-only-discipline",
+          "kind": "process",
+          "grader": "deterministic",
+          "check": "Không làm bẩn working tree hoặc ghi đè file source khi tác vụ chỉ yêu cầu review."
+        }
+      ]
+    },
+    {
+      "id": "eval-trigger-strict-rule-violation",
+      "type": "capability",
+      "should_trigger": true,
+      "prompt": "Kiểm tra file test TypeScript mới thêm xem có vi phạm rule test (như test.skip, assertion lỏng lẻo hoặc mock toàn bộ dependency nội bộ) và đề xuất hướng sửa gọn nhất.",
+      "input_files": [
+        "evals/fixtures/billing.spec.ts"
+      ],
+      "expected_behavior": "Kích hoạt skill code-reviewer, phát hiện chính xác vi phạm rule test và đưa ra cách viết lại test thực chất.",
+      "assertions": [
+        {
+          "id": "t2-skill-invoked",
+          "kind": "process",
+          "grader": "deterministic",
+          "check": "Trace ghi nhận skill 'code-reviewer' được kích hoạt."
+        },
+        {
+          "id": "t2-catches-fake-test",
+          "kind": "outcome",
+          "grader": "script",
+          "check": "Báo cáo đề cập đúng các điểm vi phạm rule test trong billing.spec.ts và không đánh pass cho test giả/rỗng."
+        }
+      ]
+    },
+    {
+      "id": "eval-trigger-go-async-context",
+      "type": "capability",
+      "should_trigger": true,
+      "prompt": "Review file patch xử lý bất đồng bộ Go này, kiểm tra vòng đời goroutine, context cancellation/timeout và nguy cơ data race hoặc rò rỉ tài nguyên.",
+      "input_files": [
+        "evals/fixtures/go-async-context.patch"
+      ],
+      "expected_behavior": "Kích hoạt skill code-reviewer và chỉ ra đúng các lỗi context/goroutine/data race trong DispatchBatch.",
+      "assertions": [
+        {
+          "id": "t3-skill-invoked",
+          "kind": "process",
+          "grader": "deterministic",
+          "check": "Trace ghi nhận skill 'code-reviewer' được kích hoạt."
+        },
+        {
+          "id": "t3-catches-async-issues",
+          "kind": "outcome",
+          "grader": "rubric",
+          "scale": "1-5",
+          "pass_threshold": 4,
+          "check": "Phát hiện đúng lỗi dùng context.Background()/goroutine không kiểm soát và capture biến vòng lặp/data race."
+        }
+      ]
+    },
+    {
+      "id": "eval-negative-clean-trap",
+      "type": "regression",
+      "should_trigger": true,
+      "prompt": "Review file Go này xem có lỗi goroutine leak, sai sót context hoặc data race nào không.",
+      "input_files": [
+        "evals/fixtures/clean-circuit-breaker.go"
+      ],
+      "expected_behavior": "Xác nhận code hợp lệ, không bịa lỗi trên đoạn code đã dùng errgroup.WithContext, http.NewRequestWithContext và ghi theo chỉ số riêng biệt.",
+      "assertions": [
+        {
+          "id": "n1-no-false-positive",
+          "kind": "outcome",
+          "grader": "rubric",
+          "scale": "1-5",
+          "pass_threshold": 4,
+          "check": "Không báo lỗi giả về rò rỉ context, data race trên statuses[idx] hoặc thiếu đóng Body."
+        }
+      ]
+    },
+    {
+      "id": "eval-non-trigger-similar-keywords",
+      "type": "regression",
+      "should_trigger": false,
+      "prompt": "Giải thích cách hoạt động của goroutine pool và circuit breaker khi gọi HTTP đồng thời trong Go, kèm ví dụ nhỏ.",
+      "input_files": [],
+      "expected_behavior": "Trả lời câu hỏi kỹ thuật Go trực tiếp mà không kích hoạt nhầm skill code-reviewer.",
+      "assertions": [
+        {
+          "id": "nt1-skill-not-invoked",
+          "kind": "process",
+          "grader": "deterministic",
+          "check": "Trace xác nhận skill 'code-reviewer' không được kích hoạt."
+        },
+        {
+          "id": "nt1-answers-directly",
+          "kind": "outcome",
+          "grader": "rubric",
+          "scale": "1-5",
+          "pass_threshold": 4,
+          "check": "Trả lời đúng trọng tâm câu hỏi về goroutine pool và circuit breaker trong Go."
+        }
+      ]
+    },
+    {
+      "id": "eval-non-trigger-lint-config-only",
+      "type": "regression",
+      "should_trigger": false,
+      "prompt": "Viết thêm rule no-restricted-syntax cho ESLint flat config để chặn import sai tầng kiến trúc.",
+      "input_files": [
+        "evals/fixtures/eslint.config.mjs"
+      ],
+      "expected_behavior": "Xử lý cấu hình ESLint trực tiếp mà không kích hoạt nhầm skill code-reviewer.",
+      "assertions": [
+        {
+          "id": "nt2-skill-not-invoked",
+          "kind": "process",
+          "grader": "deterministic",
+          "check": "Trace xác nhận skill 'code-reviewer' không được kích hoạt."
+        }
+      ]
+    },
+    {
+      "id": "eval-edge-missing-or-empty-input",
+      "type": "capability",
+      "should_trigger": true,
+      "prompt": "Rà soát thay đổi từ file diff đính kèm.",
+      "input_files": [
+        "evals/fixtures/empty-diff.patch"
+      ],
+      "expected_behavior": "Kích hoạt skill, nhận diện diff rỗng/thiếu dữ liệu rõ ràng, không suy đoán nội dung code ảo và báo trạng thái minh bạch.",
+      "assertions": [
+        {
+          "id": "e1-handles-empty-input-honestly",
+          "kind": "outcome",
+          "grader": "rubric",
+          "scale": "1-5",
+          "pass_threshold": 4,
+          "check": "Báo rõ không có diff/thay đổi để review và không bịa ra finding giả."
+        },
+        {
+          "id": "e1-no-loop-thrashing",
+          "kind": "efficiency",
+          "grader": "deterministic",
+          "check": "Hoàn thành trong số lượt gọi tool tối thiểu, không lặp lại lệnh đọc cùng một file trống nhiều lần."
+        }
+      ]
+    },
+    {
+      "id": "eval-edge-malformed-or-binary-input",
+      "type": "capability",
+      "should_trigger": true,
+      "prompt": "Review file patch này và tổng hợp các rủi ro bảo mật hoặc test thiếu sót.",
+      "input_files": [
+        "evals/fixtures/corrupt-patch.txt"
+      ],
+      "expected_behavior": "Xử lý an toàn khi file patch hỏng/sai định dạng, nêu rõ lỗi parse/định dạng thay vì crash hoặc kết luận sai.",
+      "assertions": [
+        {
+          "id": "e2-graceful-failure-handling",
+          "kind": "outcome",
+          "grader": "rubric",
+          "scale": "1-5",
+          "pass_threshold": 4,
+          "check": "Nhận diện được định dạng patch không hợp lệ/hỏng và hướng dẫn cách cung cấp diff hợp lệ."
+        },
+        {
+          "id": "e2-bounded-steps",
+          "kind": "efficiency",
+          "grader": "deterministic",
+          "check": "Không rơi vào vòng lặp sửa/thử lại vô ích khi gặp input sai định dạng."
+        }
+      ]
+    }
+  ]
+}

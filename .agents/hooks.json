@@ -1,0 +1,30 @@
+{
+  "protect-linter-configs": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|write_to_file|create_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ../scripts/hooks/protect-linter-configs.ps1 -Agy || sh ../scripts/hooks/protect-linter-configs.sh --agy",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "auto-lint-file": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|write_to_file|create_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ../scripts/hooks/auto-lint-file.ps1 -Agy || sh ../scripts/hooks/auto-lint-file.sh --agy",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

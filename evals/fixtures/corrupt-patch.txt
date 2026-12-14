@@ -1,0 +1,8 @@
+diff --git a/src/auth/token.ts b/src/auth/token.ts
+index 1122334..9988776
+--- a/src/auth/token.ts
++++ b/src/auth/token.ts
+@@ invalid hunk header @@
+export function verifyToken(token: string) {
+  return token.length > 0
+<<< CORRUPTED_BYTES_OR_TRUNCATED_STREAM >>>

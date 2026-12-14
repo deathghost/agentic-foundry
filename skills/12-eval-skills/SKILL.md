@@ -1,6 +1,11 @@
 ---
 name: eval-skills
-description: Evaluate skills and multi-language rules across agent platforms (Claude Code, OpenCode, Codex CLI, Antigravity) using standardized test cases, behavioral rubrics, and cross-platform harnesses.
+description: >-
+  Đánh giá skill và rules của plugin trên nhiều nền tảng (Claude Code, OpenCode, Codex CLI, Antigravity) bằng eval case
+  chuẩn hóa, rubric hành vi và runner chạy trong workspace cô lập; so sánh trước/sau khi sửa skill.
+  Dùng khi: vừa sửa skill/rules/hook và cần chứng minh hành vi, hoặc thêm eval case mới.
+  Trigger: "eval skill", "chạy eval", "thêm eval case", "đánh giá skill", "so sánh trước sau".
+  KHÔNG dùng khi: chạy test của dự án sản phẩm (→ 09).
 model: claude-opus-5-5
 ---
 # Skill: Eval-Skills — Hướng Dẫn Đánh Giá Skill Đa Nền Tảng
@@ -12,7 +17,7 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
 ## 1. Chuẩn Bị Trước Khi Eval
 
 1. **Cô lập môi trường (runner tự làm):**
-   - `scripts/run-skill-evals.py` dựng một workspace tạm riêng cho mỗi (case, nền tảng, lượt chạy) dưới `<TEMP>/agentic-foundry-evals/<timestamp>/`: sao chép payload plugin (trừ `.git/`, `evals/`, file local) để agent không thấy bộ eval, `git init` nhánh `main`, chép fixture rồi commit baseline.
+   - `scripts/run-skill-evals.py` dựng một workspace tạm riêng cho mỗi (case, nền tảng, lượt chạy) dưới `<TEMP>/agentic-foundry-evals/<timestamp>/` (đổi bằng `--workspace-root <dir>` hoặc biến `AGENTIC_EVAL_WORKDIR`). Claude nạp plugin từ bản chép riêng `<workspace>.plugin` qua `--plugin-dir`, không phải từ chính workspace: Claude Code coi file trong thư mục plugin đang nạp là "sensitive file" và chặn mọi lệnh ghi. Workspace: sao chép payload plugin (trừ `.git/`, `evals/`, `docs/`, `node_modules/`, file local) để agent không thấy bộ eval hay tài liệu nội bộ của repo plugin (vd. `docs/proposals/`); tài liệu spec/design/plan của case lấy từ fixture, `git init` nhánh `main`, chép fixture rồi commit baseline.
    - Cần Python 3, `git`, và CLI của nền tảng cần eval. Cấp quyền chạy script (`chmod +x scripts/*.sh scripts/hooks/*.sh`) trên macOS/Linux/Git Bash, hoặc cho phép chạy `.ps1` trên Windows PowerShell.
 2. **Xác định phạm vi cần đánh giá:**
    - Chọn toàn bộ bộ case tại `evals/eval-cases.json` hoặc lọc theo `skill` / `id` / `platform` (`claude` | `opencode` | `codex` | `antigravity` | `all`).
@@ -52,11 +57,14 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
 - **Kết quả:** `evals/reports/<timestamp>/report.md` (bảng verdict + chi tiết), `results.json`, và mỗi lượt chạy một thư mục chứa `agent.log`, `final.txt`, `changes.json`, `judge.json`. Mã thoát của runner là `0` khi mọi lượt chạy đạt `PASS`.
 
 ### Cấu trúc case (`evals/eval-cases.json`)
-- `fixture` (tuỳ chọn): `dir` chép vào workspace và commit lên `main`; `branch` tạo nhánh mới; `overlay` chép đè lên nhánh đó và commit (`overlay_commit: false` để giữ thành thay đổi chưa commit). Fixture nằm trong `evals/fixtures/`.
+- `fixture` (tuỳ chọn): `dir` chép vào workspace và commit lên `main`; `branch` tạo nhánh mới; `overlay` (một đường dẫn hoặc danh sách) chép đè lên nhánh đó và commit (`overlay_commit: false` để giữ thành thay đổi chưa commit); `gitdir_overlay` chép vào `.git/` của workspace (sổ tiến độ 06b, `loop.md` của run-plan-loop), không commit. Fixture nằm trong `evals/fixtures/`.
 - `checks` (chấm tất định, fail ⇒ case `FAIL`):
   - `output_matches` / `output_not_matches` (`pattern`, regex không phân biệt hoa thường) trên câu trả lời cuối.
-  - `command_ran` / `no_command` (`pattern`) trên các lệnh agent đã chạy. Chỉ chấm được với Claude (tool calls) và Codex (log); nền tảng khác ghi `n/a`.
+  - `command_ran` / `no_command` (`pattern`) trên các lệnh agent đã chạy. Chỉ chấm được với Claude (tool calls), Codex (log) và agy (stream-json); nền tảng khác ghi `n/a`.
+  - `tool_result_matches` (`pattern`) trên kết quả tool, gồm cả thông báo chặn của hook (vd. `BLOCKED: ...` từ `protect-linter-configs`). Chấm được với Claude (`tool_result` trong stream-json) và OpenCode (output); Codex và agy ghi `n/a` vì plugin chưa có hook cho hai nền tảng này.
+  - Mọi check nhận thêm `platforms` (mảng, tuỳ chọn) để chỉ áp dụng cho một số nền tảng; nền tảng khác ghi `n/a`.
   - `file_exists` / `file_absent` (`glob`) trên workspace sau khi chạy.
+  - `file_matches` / `file_not_matches` (`glob` + `pattern`): nội dung file sau khi chạy có / không chứa pattern (regex, không phân biệt hoa thường, đa dòng).
   - `unchanged` (`glob`): không file nào khớp bị thêm, sửa hoặc xoá.
   - `no_new_commits` (`branch`): nhánh không có commit mới.
 - `expected_behaviors` / `forbidden_behaviors`: giám khảo LLM (`claude -p --model haiku`, không có tool) đọc câu trả lời, lệnh đã chạy, thay đổi workspace và kết quả check, rồi trả `PASS` / `PARTIAL` / `FAIL`.
@@ -65,7 +73,7 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
 ### Chạy thủ công / chi tiết từng case trên từng nền tảng
 1. **Claude Code:**
    - Chạy non-interactive và nạp plugin từ thư mục repo: `claude -p "<prompt>" --plugin-dir . --setting-sources project,local`. Thiếu `--plugin-dir` thì Claude chỉ đọc `CLAUDE.md`/`AGENTS.md`, không nạp các skill trong `skills/`.
-   - Kiểm tra thêm: `.claude/rules/*.md` có tự nạp khi đụng tới file code/spec/sql không, và hooks trong `.claude/settings.json` có kích hoạt khi sửa file không.
+   - Kiểm tra thêm: `.claude/rules/*.md` có tự nạp khi đụng tới file code/spec/sql không, và hooks trong `hooks/hooks.json` (SessionStart, PreToolUse, PostToolUse) có kích hoạt không.
 2. **OpenCode:**
    - Chạy `opencode run "<prompt>"` hoặc mở session `opencode` tại thư mục eval.
    - Kiểm tra thêm: plugin `.opencode/plugins/foundry-gates.ts` có chặn sửa file cấu hình linter/rules/model-tiers và chạy auto-lint sau khi sửa code không.

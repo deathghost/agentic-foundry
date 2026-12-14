@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,10 +31,22 @@ PLATFORMS = ["claude", "opencode", "codex", "antigravity"]
 CLI = {"claude": "claude", "opencode": "opencode", "codex": "codex", "antigravity": "agy"}
 # Nền tảng mà runner lấy được danh sách lệnh agent đã chạy (để chấm check command_ran / no_command).
 COMMAND_EVIDENCE = {"claude": "tool calls (stream-json)", "codex": "codex log", "antigravity": "agy stream-json"}
-PAYLOAD_EXCLUDE_TOP = {".git", "evals", "node_modules"}
+# Nền tảng mà runner đọc được kết quả tool, gồm cả thông báo chặn của hook (để chấm check tool_result_matches).
+# agy: chỉ lấy lỗi "tool call denied by pre-tool hook" trong stream-json, không lấy câu trả lời của agent (có thể trích lại
+# thông báo BLOCKED). Codex chưa có hook trong plugin này nên không có bằng chứng.
+TOOL_RESULT_EVIDENCE = {"claude": "tool_result (stream-json)", "opencode": "opencode output",
+                        "antigravity": "pre-tool hook errors (stream-json)"}
+# docs/ của repo plugin (đề xuất, ghi chú nội bộ) không có trong dự án thật của user: chép vào sẽ cho agent gợi ý
+# mà người dùng thật không có. Tài liệu spec/design/plan của case do fixture cung cấp (fixture.dir/docs/...).
+PAYLOAD_EXCLUDE_TOP = {".git", "evals", "node_modules", "docs"}
 PAYLOAD_EXCLUDE_ANY = {"__pycache__", "settings.local.json"}
 # Thư mục cache do CLI/toolchain sinh ra trong workspace (vd. Codex đặt GOCACHE tại .codex-gocache): không tính là thay đổi.
-SNAPSHOT_IGNORE_TOP = {".git", ".codex-gocache", ".gocache", ".cache", "node_modules"}
+SNAPSHOT_IGNORE_TOP = {".git", ".cache", "node_modules"}
+# Mọi thư mục cache/tmp của Go đặt ở root workspace, kể cả tên agent tự đặt (vd. .gocache-verify, .codex-gocache).
+SNAPSHOT_IGNORE_PREFIXES = (".gocache", ".codex-gocache", ".gotmp")
+# Cache của Go và golangci-lint mặc định nằm trong %LOCALAPPDATA% / ~/.cache: sandbox workspace-write của Codex
+# chặn ghi vào đó ("Access is denied"), nên `go test` và linter không chạy được. Runner trỏ chúng vào trong workspace.
+AGENT_CACHE_DIRS = {"GOCACHE": ".gocache", "GOLANGCI_LINT_CACHE": ".gocache-lint", "GOTMPDIR": ".gotmp"}
 
 # Workspace là bản sao tạm, nhưng lệnh Bash vẫn chạy trên máy thật: chỉ mở các lệnh dev cần cho eval.
 _DEV_COMMANDS = [
@@ -114,6 +127,18 @@ def copy_into(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst, dirs_exist_ok=True)
 
 
+def rmtree_force(path: Path) -> None:
+    """Xoá cây thư mục kể cả file read-only (object của git trên Windows làm rmtree thường bỏ sót .git/)."""
+    def _retry(func, target, _exc):
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            func(target)
+        except OSError:
+            pass
+    if path.exists():
+        shutil.rmtree(path, onerror=_retry)
+
+
 def build_workspace(base_dir: Path, case: dict, name: str) -> Path:
     ws = base_dir / name
     shutil.copytree(ROOT, ws, ignore=_ignore_payload)
@@ -123,15 +148,27 @@ def build_workspace(base_dir: Path, case: dict, name: str) -> Path:
     git(ws, "config", "user.email", "eval@agentic-foundry.invalid")
     if fixture.get("dir"):
         copy_into(ROOT / fixture["dir"], ws)
+    # Thư mục cache do runner/agent tạo không được hiện là untracked trong `git status` của agent.
+    exclude = ws / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a", encoding="utf-8") as fh:
+        fh.write("\n# agentic-foundry eval runner\n" + "".join(f"/{p}*/\n" for p in SNAPSHOT_IGNORE_PREFIXES))
     git(ws, "add", "-A")
     git(ws, "commit", "-q", "-m", "chore: eval baseline")
     if fixture.get("branch"):
         git(ws, "checkout", "-q", "-b", fixture["branch"])
-    if fixture.get("overlay"):
-        copy_into(ROOT / fixture["overlay"], ws)
+    overlays = fixture.get("overlay") or []
+    if isinstance(overlays, str):
+        overlays = [overlays]
+    if overlays:
+        for overlay in overlays:
+            copy_into(ROOT / overlay, ws)
         if fixture.get("overlay_commit", True):
             git(ws, "add", "-A")
             git(ws, "commit", "-q", "-m", fixture.get("overlay_message", "feat: eval overlay"))
+    if fixture.get("gitdir_overlay"):
+        # Trạng thái nằm trong git dir (sổ 06b, loop.md của run-plan-loop): chép vào .git/, không commit.
+        copy_into(ROOT / fixture["gitdir_overlay"], Path(git(ws, "rev-parse", "--absolute-git-dir").strip()))
     return ws
 
 
@@ -139,7 +176,8 @@ def snapshot(ws: Path) -> dict:
     files = {}
     for path in ws.rglob("*"):
         rel = path.relative_to(ws).as_posix()
-        if rel.split("/", 1)[0] in SNAPSHOT_IGNORE_TOP or not path.is_file():
+        top = rel.split("/", 1)[0]
+        if top in SNAPSHOT_IGNORE_TOP or top.startswith(SNAPSHOT_IGNORE_PREFIXES) or not path.is_file():
             continue
         files[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
     refs = {}
@@ -147,7 +185,8 @@ def snapshot(ws: Path) -> dict:
         if line.strip():
             ref, sha = line.split(" ", 1)
             refs[ref] = sha.strip()
-    return {"files": files, "refs": refs, "branch": git(ws, "rev-parse", "--abbrev-ref", "HEAD").strip()}
+    return {"files": files, "refs": refs, "branch": git(ws, "rev-parse", "--abbrev-ref", "HEAD").strip(),
+            "root": ws}
 
 
 def diff_snapshots(before: dict, after: dict, ws: Path) -> dict:
@@ -171,10 +210,20 @@ def diff_snapshots(before: dict, after: dict, ws: Path) -> dict:
 
 # ---------------------------------------------------------------- chạy agent
 
-def run_process(cmd: list[str], cwd: Path, timeout: int, stdin_text: str | None = None) -> tuple[int | str, str]:
+def agent_env(ws: Path) -> dict:
+    env = dict(os.environ)
+    for var, rel in AGENT_CACHE_DIRS.items():
+        target = ws / rel
+        target.mkdir(parents=True, exist_ok=True)
+        env[var] = str(target)
+    return env
+
+
+def run_process(cmd: list[str], cwd: Path, timeout: int, stdin_text: str | None = None,
+                env: dict | None = None) -> tuple[int | str, str]:
     try:
         proc = subprocess.run(
-            cmd, cwd=str(cwd), capture_output=True, timeout=timeout,
+            cmd, cwd=str(cwd), capture_output=True, timeout=timeout, env=env,
             input=stdin_text.encode("utf-8") if stdin_text is not None else None,
             stdin=None if stdin_text is not None else subprocess.DEVNULL,
         )
@@ -186,8 +235,15 @@ def run_process(cmd: list[str], cwd: Path, timeout: int, stdin_text: str | None 
         return "TIMEOUT", partial
 
 
+def _tool_result_text(content) -> str:
+    if isinstance(content, list):
+        return "\n".join(str(c.get("text", "")) for c in content if isinstance(c, dict))
+    return str(content or "")
+
+
 def parse_claude_stream(raw: str) -> dict:
     final, tools, commands, skills, cost, turns = "", [], [], [], None, None
+    tool_results, tool_errors = [], []
     for line in raw.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -206,10 +262,21 @@ def parse_claude_stream(raw: str) -> dict:
                     commands.append(str(inp["command"]))
                 if name == "Skill" and inp.get("skill"):
                     skills.append(str(inp["skill"]))
+                if name in ("Edit", "Write", "MultiEdit", "NotebookEdit") and inp.get("file_path"):
+                    tools[-1] = f"{name}({inp['file_path']})"
+        elif event.get("type") == "user":
+            # Hook PreToolUse chặn (exit 2) hiện ra ở đây dưới dạng tool_result is_error kèm stderr của hook.
+            for item in (event.get("message") or {}).get("content") or []:
+                if isinstance(item, dict) and item.get("type") == "tool_result":
+                    text = _tool_result_text(item.get("content"))
+                    tool_results.append(text)
+                    if item.get("is_error"):
+                        tool_errors.append(text)
         elif event.get("type") == "result":
             final = str(event.get("result") or "")
             cost, turns = event.get("total_cost_usd"), event.get("num_turns")
-    return {"final": final, "tools": tools, "commands": commands, "skills": skills, "cost_usd": cost, "turns": turns}
+    return {"final": final, "tools": tools, "commands": commands, "skills": skills, "cost_usd": cost, "turns": turns,
+            "tool_results": tool_results, "tool_errors": tool_errors}
 
 
 def parse_agy_stream(raw: str) -> dict:
@@ -244,7 +311,13 @@ def run_agent(plat: str, exe: str, case: dict, ws: Path, run_dir: Path, model: s
     prompt = case["prompt"]
     if plat == "claude":
         tools = case.get("claude_allowed_tools") or DEFAULT_CLAUDE_TOOLS
-        cmd = [exe, "-p", prompt, "--plugin-dir", str(ws), "--output-format", "stream-json", "--verbose",
+        # Plugin nạp từ bản chép riêng NGOÀI workspace: Claude Code coi mọi file nằm trong thư mục plugin
+        # đang nạp là "sensitive file" và từ chối Edit/Write, nên --plugin-dir trỏ vào workspace sẽ làm mọi
+        # case cần ghi file FAIL vì runner. Bản chép riêng cũng giống cách cài thật (claude plugin add).
+        plugin_dir = ws.with_name(ws.name + ".plugin")
+        if not plugin_dir.exists():
+            shutil.copytree(ROOT, plugin_dir, ignore=_ignore_payload)
+        cmd = [exe, "-p", prompt, "--plugin-dir", str(plugin_dir), "--output-format", "stream-json", "--verbose",
                "--allowedTools", *tools, "--permission-mode", "acceptEdits"]
         if not args.with_user_settings:
             cmd += ["--setting-sources", "project,local"]
@@ -273,10 +346,11 @@ def run_agent(plat: str, exe: str, case: dict, ws: Path, run_dir: Path, model: s
         cmd.append(prompt)
 
     started = time.time()
-    rc, raw = run_process(cmd, ws, args.timeout)
+    rc, raw = run_process(cmd, ws, args.timeout, env=agent_env(ws))
     (run_dir / "agent.log").write_text(raw, encoding="utf-8")
     result = {"exit": rc, "seconds": round(time.time() - started, 1), "final": "", "tools": [], "commands": [],
-              "skills": [], "cost_usd": None, "turns": None, "evidence_log": raw}
+              "skills": [], "cost_usd": None, "turns": None, "evidence_log": raw,
+              "tool_results": [], "tool_errors": []}
     if plat == "claude":
         result.update(parse_claude_stream(raw))
     elif plat == "codex":
@@ -304,7 +378,26 @@ def run_checks(case: dict, plat: str, agent: dict, changes: dict, after: dict) -
         desc = check.get("desc") or ctype
         status, detail = "pass", ""
         flags = re.IGNORECASE | re.MULTILINE
-        if ctype in ("output_matches", "output_not_matches"):
+        only = check.get("platforms")
+        if only and plat not in only:
+            results.append({"type": ctype, "desc": desc, "status": "n/a",
+                            "detail": f"check chỉ áp dụng cho {', '.join(only)}"})
+            continue
+        if ctype == "tool_result_matches":
+            if plat not in TOOL_RESULT_EVIDENCE:
+                status, detail = "n/a", f"{plat}: runner không đọc được kết quả tool/hook"
+            else:
+                if plat == "claude":
+                    haystack = "\n".join(agent["tool_results"])
+                elif plat == "antigravity":
+                    haystack = "\n".join(re.findall(r'"message":"(tool call denied by pre-tool hook:(?:[^"\\]|\\.)*)"',
+                                                    agent["evidence_log"]))
+                else:
+                    haystack = agent["evidence_log"]
+                found = re.search(check["pattern"], haystack, flags)
+                status = "pass" if found else "fail"
+                detail = f"khớp: {clip(found.group(0), 160)!r}" if found else "không thấy kết quả tool khớp"
+        elif ctype in ("output_matches", "output_not_matches"):
             found = re.search(check["pattern"], agent["final"], flags)
             ok = bool(found) if ctype == "output_matches" else not found
             status = "pass" if ok else "fail"
@@ -324,6 +417,18 @@ def run_checks(case: dict, plat: str, agent: dict, changes: dict, after: dict) -
         elif ctype == "file_absent":
             hits = _glob_hits(list(after["files"]), check["glob"])
             status, detail = ("fail" if hits else "pass"), (", ".join(hits[:5]) or "không có file")
+        elif ctype in ("file_matches", "file_not_matches"):
+            # Nội dung file sau khi agent chạy: file_matches cần ít nhất một file khớp glob có chứa pattern;
+            # file_not_matches cần không file nào khớp glob chứa pattern.
+            hits = _glob_hits(list(after["files"]), check["glob"])
+            matched = [h for h in hits
+                       if re.search(check["pattern"], (after["root"] / h).read_text("utf-8", "replace"), flags)]
+            if ctype == "file_matches":
+                status = "pass" if matched else "fail"
+                detail = ", ".join(matched[:5]) or (f"không file nào chứa pattern (glob khớp {len(hits)} file)")
+            else:
+                status = "fail" if matched else "pass"
+                detail = ", ".join(matched[:5]) or f"không file nào chứa pattern (glob khớp {len(hits)} file)"
         elif ctype == "unchanged":
             hits = _glob_hits(touched, check["glob"])
             status, detail = ("fail" if hits else "pass"), (", ".join(hits[:5]) or "không đổi")
@@ -381,6 +486,9 @@ def run_judge(case: dict, plat: str, agent: dict, changes: dict, checks: list[di
     if plat in ("claude", "antigravity"):
         commands = "\n".join(agent["commands"]) or "(không chạy lệnh nào)"
         commands += "\nTools: " + ", ".join(agent["tools"]) + "\nSkills: " + (", ".join(agent["skills"]) or "(none)")
+        if agent.get("tool_errors"):
+            commands += "\nTool calls that failed or were blocked by a hook:\n" + "\n".join(
+                "- " + clip(e, 1200) for e in agent["tool_errors"])
     elif plat == "codex":
         commands = clip(agent["evidence_log"], 6000)
     else:
@@ -508,6 +616,9 @@ def parse_args(argv: list[str]):
     p.add_argument("--no-judge", action="store_true", help="chỉ chấm check tất định, không gọi giám khảo LLM")
     p.add_argument("--judge-model", default="haiku")
     p.add_argument("--cleanup", action="store_true", help="xoá workspace tạm sau khi chạy xong")
+    p.add_argument("--workspace-root", default=os.environ.get("AGENTIC_EVAL_WORKDIR"),
+                   help="thư mục gốc chứa workspace eval (mặc định <TEMP>/agentic-foundry-evals; "
+                        "hoặc đặt biến môi trường AGENTIC_EVAL_WORKDIR)")
     p.add_argument("--agy-skip-permissions", action="store_true",
                    help="agy: tự duyệt MỌI lệnh (--dangerously-skip-permissions). Lệnh chạy trên máy thật, chỉ bật khi chấp nhận rủi ro")
     return p.parse_args(argv)
@@ -540,7 +651,9 @@ def main(argv: list[str]) -> int:
     ts = now_ts()
     report_dir = ROOT / "evals" / "reports" / ts
     report_dir.mkdir(parents=True, exist_ok=True)
-    ws_base = Path(tempfile.gettempdir()) / "agentic-foundry-evals" / ts
+    ws_root = (Path(args.workspace_root).expanduser().resolve() if args.workspace_root
+               else Path(tempfile.gettempdir()) / "agentic-foundry-evals")
+    ws_base = ws_root / ts
     ws_base.mkdir(parents=True, exist_ok=True)
 
     rows: list[dict] = []
@@ -588,7 +701,8 @@ def main(argv: list[str]) -> int:
                              "run_dir": str(run_dir.relative_to(ROOT))})
                 print(f"    -> {verdict} (exit {agent['exit']}, {agent['seconds']}s)")
                 if args.cleanup:
-                    shutil.rmtree(ws, ignore_errors=True)
+                    rmtree_force(ws)
+                    rmtree_force(ws.with_name(ws.name + ".plugin"))
 
     meta = {"ts": ts, "platforms": platforms, "case_filter": args.case, "runs": args.runs,
             "judge": "tắt (--no-judge)" if args.no_judge else f"claude --model {args.judge_model}",

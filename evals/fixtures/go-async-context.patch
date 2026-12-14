@@ -1,0 +1,26 @@
+diff --git a/internal/notifications/dispatcher.go b/internal/notifications/dispatcher.go
+index 6a12c0e..d941b20 100644
+--- a/internal/notifications/dispatcher.go
++++ b/internal/notifications/dispatcher.go
+@@ -18,14 +18,29 @@ type WebhookSender interface {
+ 	Send(ctx context.Context, payload WebhookPayload) error
+ }
+ 
+-func (d *Dispatcher) DispatchBatch(ctx context.Context, items []WebhookPayload) error {
+-	for _, item := range items {
+-		if err := d.sender.Send(ctx, item); err != nil {
+-			return err
+-		}
+-	}
+-	return nil
++func (d *Dispatcher) DispatchBatch(ctx context.Context, items []WebhookPayload) error {
++	var lastErr error
++	for _, item := range items {
++		go func() {
++			if err := d.sender.Send(context.Background(), item); err != nil {
++				lastErr = err
++			}
++		}()
++	}
++	return lastErr
+ }

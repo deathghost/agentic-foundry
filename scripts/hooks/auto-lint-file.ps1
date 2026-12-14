@@ -1,9 +1,33 @@
 ﻿param(
-    [string]$TargetFile = ""
+    [string]$TargetFile = "",
+    # Chế độ PostToolUse của Antigravity (agy): đọc {"toolCall":{"args":{"Path":...}},"cwd":...} từ stdin, chạy lint ở
+    # chế độ thường, rồi luôn exit 0 và in JSON: {} khi đạt, {"overwriteResult": "..."} kèm output lint khi fail để agent thấy.
+    [switch]$Agy
 )
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+
+if ($Agy) {
+    try {
+        $rawInput = if ([Console]::IsInputRedirected) { [Console]::In.ReadToEnd() } else { "" }
+        $m = [regex]::Match($rawInput, '"(Path|TargetFile|AbsolutePath|FilePath|file_path)"\s*:\s*"((?:[^"\\]|\\.)*)"')
+        $c = [regex]::Match($rawInput, '"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"')
+        if (-not $m.Success) { Write-Output "{}"; exit 0 }
+        $path = $m.Groups[2].Value.Replace('\\', '\')
+        # Hook agy chạy trong thư mục chứa hooks.json; lint phải chạy tại root dự án (linters/, package.json, pom.xml).
+        $root = if ($c.Success) { $c.Groups[1].Value.Replace('\\', '\') } else { Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
+        Set-Location $root
+        $lintOut = (cmd /c "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -TargetFile `"$path`" 2>&1") -join "`n"
+        if ($LASTEXITCODE -eq 0) { Write-Output "{}"; exit 0 }
+        $text = "File đã được ghi, nhưng auto-lint (scripts/hooks/auto-lint-file) báo lỗi (exit $LASTEXITCODE) cho ${path}:`n$lintOut`n" +
+            "Sửa code cho hết lỗi lint; không sửa config linter để vượt qua."
+        Write-Output (@{ overwriteResult = $text } | ConvertTo-Json -Compress)
+    } catch {
+        Write-Output "{}"
+    }
+    exit 0
+}
 
 if ([string]::IsNullOrWhiteSpace($TargetFile)) {
     if ([Console]::IsInputRedirected) {

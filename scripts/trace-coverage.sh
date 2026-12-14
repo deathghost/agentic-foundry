@@ -17,9 +17,9 @@ if [[ ! -f "$SPEC_FILE" ]]; then
   exit 1
 fi
 
-BR_IDS=$(grep -oE 'BR-[A-Z0-9_-]+' "$SPEC_FILE" | sort -u || true)
+BR_IDS=$(grep -oE 'BR-[A-Z0-9_-]*[0-9]' "$SPEC_FILE" | sort -u || true)
 
-# ADR-ID phải kết thúc bằng chữ số để không bắt nhầm chữ "ADR-ID" trong văn bản.
+# BR-ID và ADR-ID phải kết thúc bằng chữ số để không bắt nhầm chữ "ADR-ID" trong văn bản.
 # KHÔNG ghi ADR-ID/BR-ID cụ thể trong comment của script: script nằm trong repo nên sẽ bị đếm như một trace giả.
 DESIGN_FILE="docs/agentic-workflow/tech-designs/${DOC_ID}.md"
 ADR_IDS=""

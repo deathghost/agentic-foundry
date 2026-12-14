@@ -1,4 +1,21 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Script hook nằm cạnh plugin (<plugin>/.opencode/plugins/ -> <plugin>/scripts/hooks/), không phải trong
+// thư mục làm việc: OpenCode chạy với cwd là dự án, nên "./scripts/hooks" chỉ đúng khi dự án chính là plugin.
+// Biến AGENTIC_FOUNDRY_ROOT ghi đè khi plugin được chép đi nơi khác.
+function resolveHooksDir(): string {
+  const candidates = [
+    process.env.AGENTIC_FOUNDRY_ROOT ? join(process.env.AGENTIC_FOUNDRY_ROOT, "scripts", "hooks") : "",
+    resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "hooks"),
+    resolve(process.cwd(), "scripts", "hooks"),
+  ].filter(Boolean);
+  return candidates.find((dir) => existsSync(join(dir, "protect-linter-configs.sh"))) ?? candidates[candidates.length - 1];
+}
+
+const HOOKS_DIR = resolveHooksDir();
 
 function resolvePowerShellExe(): string | null {
   for (const candidate of ["powershell.exe", "powershell", "pwsh"]) {
@@ -18,13 +35,13 @@ function runHookScript(baseName: string, filePath: string): void {
     if (psExe) {
       execFileSync(
         psExe,
-        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", `./scripts/hooks/${baseName}.ps1`, "-TargetFile", filePath],
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(HOOKS_DIR, `${baseName}.ps1`), "-TargetFile", filePath],
         { stdio: "inherit" }
       );
       return;
     }
   }
-  execFileSync(`./scripts/hooks/${baseName}.sh`, [filePath], { stdio: "inherit" });
+  execFileSync("bash", [join(HOOKS_DIR, `${baseName}.sh`), filePath], { stdio: "inherit" });
 }
 
 export const FoundryGatesPlugin = async () => {

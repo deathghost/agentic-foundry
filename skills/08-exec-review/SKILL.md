@@ -1,21 +1,46 @@
 ---
 name: exec-review
-description: Step 8 — 2-axis parallel code review (Spec/BR compliance vs Language Architecture & Standards) plus BR/ADR trace coverage check.
+description: >-
+  Bước 08 — review toàn nhánh theo 2 trục độc lập: Trục 1 đối chiếu spec/BR/ADR (spec-auditor, frontier), Trục 2 chuẩn
+  ngôn ngữ & kiến trúc (reviewer theo ngôn ngữ, balanced), cộng gate trace-coverage và linter; gom finding theo mức
+  Critical/Important/Minor, sửa và re-review tới khi sạch. Dùng khi: hết plan (06/06b/07), review diff/MR/PR, hoặc review lại sau khi sửa.
+  Trigger: "review code", "review nhánh", "review MR", "review PR", "code review", "re-review".
+  KHÔNG dùng khi: review từng task trong 06b (dùng task reviewer của 06b), nhận và xử lý feedback (→ receiving-code-review).
 model: claude-sonnet-5-5
 ---
 # Step 08: Exec-Review — Review Code 2 Trục Độc Lập
 
-1. **Linter & Trace Gate:**
-   - Chạy `./scripts/trace-coverage.sh <doc-id>` để xác nhận mọi `BR-ID` có >= 1 PROD + >= 1 TEST trace, mọi `ADR-ID` có >= 1 code trace.
-   - Chạy linter tĩnh tương ứng với các file thay đổi.
-2. **Dynamic Fan-Out (Read-Only Subagents):**
-   Lấy `BASE_SHA=$(./scripts/resolve-base-sha.sh)` và `HEAD_SHA=$(git rev-parse HEAD)`:
-   - **Trục 1 (Luôn chạy):** Dispatch `agents/spec-auditor.md` đối chiếu diff với `specs/<doc-id>.md` và `tech-designs/<doc-id>.md`.
-   - **Trục 2 (Theo ngôn ngữ trong diff):**
-     - Có `*.go` -> Dispatch `agents/go-reviewer.md`
-     - Có `*.java` -> Dispatch `agents/java-reviewer.md`
-     - Có `*.ts`, `*.tsx`, `*.jsx`, `*.vue`, `*.css`, `*.scss` -> Dispatch `agents/frontend-reviewer.md`
-     - Có `*.sql` -> Dispatch `agents/sql-db-reviewer.md`
-3. **Báo cáo tách trục & Xử lý feedback:**
-   - Trình bày 2 bảng riêng: **Bảng A (Spec & Architecture)** và **Bảng B (Language Standards & Security)**.
-   - Áp dụng skill `receiving-code-review`: kiểm chứng finding trước khi sửa; bắt buộc sửa mọi lỗi `Critical` và `Important` và chạy re-review cho tới khi sạch.
+## 1. Phạm vi review
+- **Mặc định — toàn nhánh:** `BASE=$(bash scripts/resolve-base-sha.sh)` (merge-base với nhánh gốc), `HEAD=$(git rev-parse HEAD)`.
+- **Re-review sau khi sửa:** BASE = HEAD của lượt review trước; chỉ review phần sửa và kiểm finding cũ đã đóng.
+- Gói review ra file, không dán vào ngữ cảnh: `{ git log --oneline $BASE..$HEAD; git diff --stat $BASE..$HEAD; git diff $BASE..$HEAD; } > "$(git rev-parse --git-dir)/agentic-sdd/review-<HEAD7>.diff"`.
+
+## 2. Gate tự động (chạy trước, ở root dự án)
+- `bash scripts/trace-coverage.sh <doc-id>` (Windows: `trace-coverage.ps1 -DocId <doc-id>`): mỗi BR có ≥1 trace trong code sản phẩm và ≥1 trong test; mỗi ADR có ≥1 trace trong code. **Mỗi gap là một finding Critical.**
+- Linter theo ngôn ngữ của file thay đổi (AGENTS.md §5, luôn kèm `--config`). Lỗi lint → finding Important.
+- Có `.feature` → `check-bdd-tracing <doc-id>`.
+
+## 3. Fan-out reviewer (read-only, song song, ghi rõ model)
+| Trục | Agent | Tier | Khi nào |
+|---|---|---|---|
+| 1 — Spec/BR/ADR | `agents/spec-auditor.md` | `frontier` | Luôn chạy |
+| 2 — Go | `agents/go-reviewer.md` | `balanced` | Diff có `*.go` |
+| 2 — Java | `agents/java-reviewer.md` | `balanced` | Diff có `*.java` |
+| 2 — Frontend | `agents/frontend-reviewer.md` | `balanced` | Diff có `*.ts/tsx/jsx/vue/css/scss` |
+| 2 — SQL | `agents/sql-db-reviewer.md` | `balanced` | Diff có `*.sql` hoặc `migrations/` |
+
+**Đúng cỡ:** diff nhỏ (< ~200 dòng, 1 ngôn ngữ) → có thể gộp Trục 2 vào một reviewer; Trục 1 luôn tách riêng. Mỗi reviewer nhận: đường dẫn gói review, spec, tech-design, plan (Global Constraints), rules tương ứng, `references/review-checklist.md`, và danh sách Minor từ sổ 06b nếu có. Không dặn reviewer bỏ qua hay hạ mức finding.
+
+## 4. Hợp nhất & báo cáo
+- **Bảng A — Spec & Architecture** (Trục 1 + gap trace) và **Bảng B — Language Standards & Security** (Trục 2 + lint).
+- Mỗi dòng: `Mức | file:dòng | vấn đề | BR/ADR/rule | cách sửa`. Gộp finding trùng giữa các reviewer.
+- Kết luận: **Ready to merge** / **Ready with fixes** / **Not ready**, kèm lý do 1–2 câu.
+
+## 5. Xử lý finding
+- Áp dụng `receiving-code-review`: kiểm chứng từng finding với code trước khi sửa; finding sai → phản biện bằng bằng chứng.
+- Sửa mọi **Critical** và **Important** (qua 06/06b — một subagent fix nhận toàn bộ danh sách), rồi **re-review** với BASE = HEAD lượt trước tới khi sạch, trong **giới hạn vòng sửa** (`references/fix-loop-limits.md`): tối đa 3 lần sửa cho mỗi dấu vân tay finding, tối đa 3 vòng re-review toàn nhánh; số Critical + Important không giảm giữa hai vòng → dừng sớm. Hết giới hạn → DỪNG, báo user theo mục "Báo user khi dừng", không ép qua 09.
+- **Minor**: liệt kê cho user quyết sửa hay ghi nợ.
+- Finding mâu thuẫn với plan/spec đã ready → user quyết; không tự sửa ngược tài liệu.
+- Lỗi lặp lại ≥2 lần → gợi ý `11-retro-to-lint`.
+
+Sạch → `09-verify-done`.

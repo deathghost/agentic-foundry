@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Chế độ PostToolUse của Antigravity (--agy): đọc {"toolCall":{"args":{"Path":...}},"cwd":...} từ stdin, chạy lint ở
+# chế độ thường, rồi luôn exit 0 và in JSON: {} khi đạt, {"overwriteResult": "..."} kèm output lint khi fail để agent thấy.
+if [[ "${1:-}" == "--agy" ]]; then
+  INPUT=$(cat || true)
+  json_str() { printf '%s' "$INPUT" | sed -n -E "s/.*\"($1)\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\\2/p" | head -n1 | sed 's/\\\\/\\/g'; }
+  P=$(json_str 'Path|TargetFile|AbsolutePath|FilePath|file_path')
+  CWD=$(json_str 'cwd')
+  if [[ -z "$P" ]]; then echo '{}'; exit 0; fi
+  # Hook agy chạy trong thư mục chứa hooks.json; lint phải chạy tại root dự án (linters/, package.json, pom.xml).
+  cd "${CWD:-$(dirname "${BASH_SOURCE[0]}")/../..}" 2>/dev/null || { echo '{}'; exit 0; }
+  set +e
+  OUT=$(bash "${BASH_SOURCE[0]}" "$P" 2>&1); CODE=$?
+  set -e
+  if [[ "$CODE" -eq 0 ]]; then echo '{}'; exit 0; fi
+  TEXT="File đã được ghi, nhưng auto-lint (scripts/hooks/auto-lint-file) báo lỗi (exit $CODE) cho $P:
+$OUT
+Sửa code cho hết lỗi lint; không sửa config linter để vượt qua."
+  ESC=$(printf '%s' "$TEXT" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' -e 's/\r//g' | awk 'BEGIN{ORS="\\n"} {print}')
+  printf '{"overwriteResult":"%s"}\n' "$ESC"
+  exit 0
+fi
+
 TARGET_FILE="${1:-}"
 if [[ -z "$TARGET_FILE" ]]; then
   INPUT=$(cat || true)

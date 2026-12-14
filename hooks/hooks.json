@@ -1,0 +1,31 @@
+{
+  "description": "Hook của agentic-foundry cho Claude Code. Mọi lệnh đi qua scripts/hooks/run-hook.sh để chọn bản .ps1 hoặc .sh và chạy được khi thư mục làm việc là dự án, không phải plugin.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact|resume",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/session-start.sh\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/run-hook.sh\" protect-linter-configs", "timeout": 30 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/run-hook.sh\" auto-lint-file", "timeout": 120 },
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/run-hook.sh\" check-bdd-tracing", "timeout": 30 },
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/run-hook.sh\" check-plan-ownership", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}
