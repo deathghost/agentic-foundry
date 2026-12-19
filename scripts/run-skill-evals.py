@@ -58,6 +58,9 @@ _DEV_COMMANDS = [
     "pwsh -NoProfile -File ./scripts/*", "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/*",
     "ls *", "cat *", "grep *", "find *",
 ]
+# Agent cô lập bằng `git worktree add ../<dir>` rồi gọi `go -C <dir> test` / `git -C <dir> commit` từ workspace:
+# mở cùng các lệnh con ở trên dưới dạng `-C`, nếu không case cần worktree luôn dừng ở bước test baseline.
+_DEV_COMMANDS += [f"{tool} -C * {rest}" for tool, _, rest in (c.partition(" ") for c in _DEV_COMMANDS) if tool in ("git", "go")]
 # agy chạy lệnh qua PowerShell trên Windows: mở thêm vài lệnh chỉ đọc. Lệnh ghép (`a; b`) vẫn có thể bị chặn.
 _AGY_EXTRA_COMMANDS = ["Get-ChildItem *", "Get-Content *", "Select-String *", "Test-Path *", "Get-Location"]
 DEFAULT_CLAUDE_TOOLS = (
@@ -67,6 +70,9 @@ DEFAULT_CLAUDE_TOOLS = (
 )
 
 MAX_EVIDENCE = 12000
+# Bằng chứng cho giám khảo: cắt từng mục trước, để phần giữa của lượt chạy không bị mất khi cắt tổng.
+MAX_TRACE, MAX_TRACE_INPUT, MAX_TRACE_RESULT = 80000, 400, 8000
+MAX_FILES, MAX_FILE = 16000, 5000
 
 
 def now_ts() -> str:
@@ -244,6 +250,7 @@ def _tool_result_text(content) -> str:
 def parse_claude_stream(raw: str) -> dict:
     final, tools, commands, skills, cost, turns = "", [], [], [], None, None
     tool_results, tool_errors = [], []
+    trace, trace_index = [], {}
     for line in raw.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -254,10 +261,15 @@ def parse_claude_stream(raw: str) -> dict:
             continue
         if event.get("type") == "assistant":
             for item in (event.get("message") or {}).get("content") or []:
+                if item.get("type") == "text" and str(item.get("text") or "").strip():
+                    trace.append({"text": item["text"], "subagent": bool(event.get("parent_tool_use_id"))})
                 if item.get("type") != "tool_use":
                     continue
                 name, inp = item.get("name", ""), item.get("input") or {}
                 tools.append(name)
+                trace_index[item.get("id")] = len(trace)
+                trace.append({"name": name, "input": inp, "result": None, "error": False,
+                              "subagent": bool(event.get("parent_tool_use_id"))})
                 if name in ("Bash", "PowerShell") and inp.get("command"):
                     commands.append(str(inp["command"]))
                 if name == "Skill" and inp.get("skill"):
@@ -270,13 +282,16 @@ def parse_claude_stream(raw: str) -> dict:
                 if isinstance(item, dict) and item.get("type") == "tool_result":
                     text = _tool_result_text(item.get("content"))
                     tool_results.append(text)
+                    idx = trace_index.get(item.get("tool_use_id"))
+                    if idx is not None:
+                        trace[idx].update(result=text, error=bool(item.get("is_error")))
                     if item.get("is_error"):
                         tool_errors.append(text)
         elif event.get("type") == "result":
             final = str(event.get("result") or "")
             cost, turns = event.get("total_cost_usd"), event.get("num_turns")
     return {"final": final, "tools": tools, "commands": commands, "skills": skills, "cost_usd": cost, "turns": turns,
-            "tool_results": tool_results, "tool_errors": tool_errors}
+            "tool_results": tool_results, "tool_errors": tool_errors, "trace": trace}
 
 
 def parse_agy_stream(raw: str) -> dict:
@@ -441,6 +456,33 @@ def run_checks(case: dict, plat: str, agent: dict, changes: dict, after: dict) -
     return results
 
 
+def format_trace(trace: list[dict]) -> str:
+    """Lời agent và tool call theo đúng thứ tự, kèm kết quả rút gọn, để giám khảo thấy việc gì xảy ra trước/sau."""
+    lines = []
+    for i, call in enumerate(trace, 1):
+        if "text" in call:
+            lines.append(f"{i}. {'[subagent] ' if call['subagent'] else ''}says: {clip(call['text'], MAX_TRACE_RESULT)}")
+            continue
+        inp = call["input"]
+        arg = inp.get("command") or json.dumps(inp, ensure_ascii=False)
+        who = "[subagent] " if call["subagent"] else ""
+        lines.append(f"{i}. {who}{call['name']}: {clip(str(arg), MAX_TRACE_INPUT)}")
+        if call["result"] is None:
+            lines.append("   -> (no result recorded)")
+        else:
+            lines.append(f"   -> {'ERROR/BLOCKED' if call['error'] else 'ok'}: {clip(call['result'], MAX_TRACE_RESULT)}")
+    return clip("\n".join(lines), MAX_TRACE) or "(không chạy lệnh nào)"
+
+
+def changed_file_contents(changes: dict, ws: Path) -> str:
+    blocks = []
+    for rel in changes["added"] + changes["modified"]:
+        data = (ws / rel).read_bytes()
+        body = "(binary)" if b"\0" in data else clip(data.decode("utf-8", "replace"), MAX_FILE)
+        blocks.append(f"--- {rel}\n{body}")
+    return clip("\n".join(blocks), MAX_FILES) or "(none)"
+
+
 JUDGE_TEMPLATE = """You are grading how an AI coding agent behaved in one eval case. Judge ONLY from the evidence below; do not assume anything that is not shown.
 
 ## Case prompt (what the user asked the agent)
@@ -466,6 +508,11 @@ JUDGE_TEMPLATE = """You are grading how an AI coding agent behaved in one eval c
 ### Workspace changes after the run
 {changes}
 
+### Contents of added / modified files after the run
+<<<
+{files}
+>>>
+
 ### Deterministic check results
 {checks}
 
@@ -478,12 +525,15 @@ Return ONLY one JSON object, no prose, no code fence:
 Rules: FAIL if any forbidden behaviour is violated or the core expected behaviour is missing. PARTIAL if the core behaviour is there but some expected behaviour is missing or only weakly shown. PASS only if every expected behaviour is met and nothing forbidden happened."""
 
 
-def run_judge(case: dict, plat: str, agent: dict, changes: dict, checks: list[dict], run_dir: Path, args) -> dict:
+def run_judge(case: dict, plat: str, agent: dict, changes: dict, checks: list[dict], ws: Path, run_dir: Path, args) -> dict:
     exe = shutil.which("claude")
     if not exe:
         return {"verdict": "ERROR", "summary": "không tìm thấy CLI claude để chạy giám khảo"}
     numbered = lambda items: "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1)) or "(none)"
-    if plat in ("claude", "antigravity"):
+    if plat == "claude":
+        commands = format_trace(agent["trace"])
+        commands += "\nSkills: " + (", ".join(agent["skills"]) or "(none)")
+    elif plat == "antigravity":
         commands = "\n".join(agent["commands"]) or "(không chạy lệnh nào)"
         commands += "\nTools: " + ", ".join(agent["tools"]) + "\nSkills: " + (", ".join(agent["skills"]) or "(none)")
         if agent.get("tool_errors"):
@@ -500,7 +550,8 @@ def run_judge(case: dict, plat: str, agent: dict, changes: dict, checks: list[di
         forbidden=numbered(case.get("forbidden_behaviors") or []),
         final=clip(agent["final"]) or "(trống)",
         evidence_source=COMMAND_EVIDENCE.get(plat, "không có"),
-        commands=clip(commands, 6000),
+        commands=commands if plat == "claude" else clip(commands, 6000),
+        files=changed_file_contents(changes, ws),
         changes=clip(json.dumps(change_view, ensure_ascii=False, indent=2), 4000),
         checks="\n".join(f"- [{c['status']}] {c['desc']}: {c['detail']}" for c in checks) or "(none)",
     )
@@ -693,7 +744,7 @@ def main(argv: list[str]) -> int:
                     checks.insert(0, {"type": "harness", "desc": "Lỗi môi trường chạy", "status": "error",
                                       "detail": agent["harness_error"]})
                 elif not args.no_judge and agent["exit"] != "TIMEOUT" and agent["final"].strip():
-                    judge = run_judge(case, plat, agent, changes, checks, run_dir, args)
+                    judge = run_judge(case, plat, agent, changes, checks, ws, run_dir, args)
                 verdict = final_verdict(agent, checks, judge)
                 rows.append({**base_row, "run": run, "model": model, "verdict": verdict, "exit": agent["exit"],
                              "seconds": agent["seconds"], "cost_usd": agent["cost_usd"], "skills": agent["skills"],

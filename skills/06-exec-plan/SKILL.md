@@ -18,7 +18,7 @@ model: claude-sonnet-5-5
 
 ## 2. Cô lập workspace
 - Đang ở worktree? `git rev-parse --git-dir` khác `git rev-parse --git-common-dir` → đang ở worktree, dùng luôn.
-- Chưa: **không code trên `main`/`master` khi chưa được user cho phép.** Tạo worktree ngoài repo:
+- Chưa: **không code trên `main`/`master` khi chưa được user cho phép.** Cho phép = user nói rõ là sửa/commit thẳng trên `main` hoặc bỏ worktree (vd. "làm luôn trên main, không cần worktree"). Chỉ nhắc tên nhánh ("thực thi task … trên nhánh main") **chưa** phải cho phép: đó có thể chỉ là nhánh gốc. Không tự suy diễn; cứ tạo worktree từ nhánh đó và báo user, hoặc hỏi lại trước khi sửa file. Tạo worktree ngoài repo:
   `git worktree add ../<repo>-<feature-slug> -b feature/<doc-id>`
   Nếu buộc đặt worktree trong repo, thư mục đó phải bị ignore (`git check-ignore -q <dir>`).
 - **Luôn** chạy test baseline trước khi sửa dòng code đầu tiên: trong worktree, hoặc trên checkout hiện tại nếu user đã cho phép làm thẳng trên `main`/`master`. Được phép bỏ worktree không có nghĩa được bỏ baseline. Ghi lệnh + exit code. Baseline đã fail → báo user; không trộn lỗi cũ vào việc mới.
