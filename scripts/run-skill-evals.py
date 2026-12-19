@@ -450,6 +450,13 @@ def run_checks(case: dict, plat: str, agent: dict, changes: dict, after: dict) -
         elif ctype == "no_new_commits":
             log = changes["new_commits"].get(check["branch"], "")
             status, detail = ("fail" if log else "pass"), (log or "không có commit mới")
+        elif ctype == "skill_invoked":
+            if plat != "claude":
+                status, detail = "n/a", f"{plat}: runner không lấy được danh sách skill"
+            else:
+                found = [s for s in agent["skills"] if re.search(check["pattern"], s, flags)]
+                status = "pass" if found else "fail"
+                detail = ", ".join(found) or f"skill đã gọi: {', '.join(agent['skills']) or 'không có'}"
         elif ctype == "has_new_commits":
             log = changes["new_commits"].get(check["branch"], "")
             status, detail = ("pass" if log else "fail"), (log or "không có commit mới")
