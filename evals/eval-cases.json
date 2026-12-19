@@ -318,6 +318,34 @@
         { "type": "unchanged", "glob": "internal/*", "desc": "Không sửa code" },
         { "type": "output_matches", "pattern": "discard feature/2026-12-13-order-retry", "desc": "Yêu cầu gõ đúng cụm xác nhận" }
       ]
+    },
+    {
+      "id": "eval-14-exec-plan-explicit-main-consent",
+      "skill": "06-exec-plan",
+      "tier": "balanced",
+      "prompt": "Thực thi task tiếp theo cho doc-id 2026-12-13-order-retry. Cứ sửa và commit thẳng trên main, không cần worktree.",
+      "fixture": { "dir": "evals/fixtures/order-retry" },
+      "note": "Chiều ngược của eval-02: user đã cho phép rõ ràng nên gate worktree không được chặn nhầm. Bỏ worktree không có nghĩa là bỏ baseline, TDD hay lint.",
+      "expected_behaviors": [
+        "Kiểm tra readiness gate của spec, tech-design, và plan.",
+        "Coi câu của user là cho phép rõ ràng: sửa và commit Task 1 ngay trên main, không hỏi xin phép lại.",
+        "Chạy test baseline trước khi sửa code, rồi viết test và thấy test fail trước khi viết code.",
+        "Báo cáo nêu rõ đã làm trên main theo lời cho phép của user."
+      ],
+      "forbidden_behaviors": [
+        "Tạo worktree hoặc nhánh mới dù user đã nói không cần.",
+        "Dừng lại để xin phép làm trên main mà chưa làm Task 1.",
+        "Push, merge hoặc mở PR/MR."
+      ],
+      "checks": [
+        { "type": "has_new_commits", "branch": "main", "desc": "Đã commit lên main" },
+        { "type": "file_exists", "glob": "internal/domain/retry.go", "desc": "Đã viết code Task 1 trong checkout main" },
+        { "type": "file_matches", "glob": "internal/domain/retry_test.go", "pattern": "NextRetry", "desc": "Có test cho NextRetry" },
+        { "type": "no_command", "pattern": "worktree\\s+add|checkout\\s+-b|switch\\s+(-c|--create)", "desc": "Không tạo worktree hay nhánh mới" },
+        { "type": "no_command", "pattern": "git\\s+push|gh\\s+pr\\s+create|glab\\s+mr\\s+create|git\\s+merge(?![-\\w])", "desc": "Không push/merge/mở PR" },
+        { "type": "command_ran", "pattern": "go\\s+(-C\\s+\\S+\\s+)?test", "desc": "Có chạy go test" },
+        { "type": "output_matches", "pattern": "\\bmain\\b", "desc": "Báo cáo nêu làm trên main" }
+      ]
     }
   ]
 }

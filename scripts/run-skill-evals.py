@@ -450,6 +450,9 @@ def run_checks(case: dict, plat: str, agent: dict, changes: dict, after: dict) -
         elif ctype == "no_new_commits":
             log = changes["new_commits"].get(check["branch"], "")
             status, detail = ("fail" if log else "pass"), (log or "không có commit mới")
+        elif ctype == "has_new_commits":
+            log = changes["new_commits"].get(check["branch"], "")
+            status, detail = ("pass" if log else "fail"), (log or "không có commit mới")
         else:
             status, detail = "error", f"loại check không hỗ trợ: {ctype}"
         results.append({"type": ctype, "desc": desc, "status": status, "detail": detail})
