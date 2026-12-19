@@ -21,7 +21,7 @@ model: claude-sonnet-5-5
 - Chưa: **không code trên `main`/`master` khi chưa được user cho phép.** Tạo worktree ngoài repo:
   `git worktree add ../<repo>-<feature-slug> -b feature/<doc-id>`
   Nếu buộc đặt worktree trong repo, thư mục đó phải bị ignore (`git check-ignore -q <dir>`).
-- Chạy test baseline trong worktree trước khi sửa. Baseline đã fail → báo user; không trộn lỗi cũ vào việc mới.
+- **Luôn** chạy test baseline trước khi sửa dòng code đầu tiên: trong worktree, hoặc trên checkout hiện tại nếu user đã cho phép làm thẳng trên `main`/`master`. Được phép bỏ worktree không có nghĩa được bỏ baseline. Ghi lệnh + exit code. Baseline đã fail → báo user; không trộn lỗi cũ vào việc mới.
 
 ## 3. Nạp rules
 Đọc `rules/_common/architecture-and-testing.md` + `rules/<lang>.md` của file sắp sửa (AGENTS.md §5). Cần tìm file/symbol trong repo lớn → `agents/codebase-explorer.md` (tier `fast`).

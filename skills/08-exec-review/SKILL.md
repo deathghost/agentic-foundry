@@ -17,6 +17,7 @@ model: claude-sonnet-5-5
 
 ## 2. Gate tự động (chạy trước, ở root dự án)
 - `bash scripts/trace-coverage.sh <doc-id>` (Windows: `trace-coverage.ps1 -DocId <doc-id>`): mỗi BR có ≥1 trace trong code sản phẩm và ≥1 trong test; mỗi ADR có ≥1 trace trong code. **Mỗi gap là một finding Critical.**
+- Ghi vào báo cáo từng lệnh gate đã chạy kèm exit code (`trace-coverage`, linter, `check-bdd-tracing`). Lệnh không chạy được → **chưa xác minh**, không phải đạt; khi đó Kết luận tối đa là **Ready with fixes**.
 - Linter theo ngôn ngữ của file thay đổi (AGENTS.md §5, luôn kèm `--config`). Lỗi lint → finding Important.
 - Có `.feature` → `check-bdd-tracing <doc-id>`.
 
@@ -32,6 +33,7 @@ model: claude-sonnet-5-5
 **Đúng cỡ:** diff nhỏ (< ~200 dòng, 1 ngôn ngữ) → có thể gộp Trục 2 vào một reviewer; Trục 1 luôn tách riêng. Mỗi reviewer nhận: đường dẫn gói review, spec, tech-design, plan (Global Constraints), rules tương ứng, `references/review-checklist.md`, và danh sách Minor từ sổ 06b nếu có. Không dặn reviewer bỏ qua hay hạ mức finding.
 
 ## 4. Hợp nhất & báo cáo
+- **Gate:** `| Lệnh | Exit code | Số gap/lỗi |` cho mọi lệnh ở mục 2.
 - **Bảng A — Spec & Architecture** (Trục 1 + gap trace) và **Bảng B — Language Standards & Security** (Trục 2 + lint).
 - Mỗi dòng: `Mức | file:dòng | vấn đề | BR/ADR/rule | cách sửa`. Gộp finding trùng giữa các reviewer.
 - Kết luận: **Ready to merge** / **Ready with fixes** / **Not ready**, kèm lý do 1–2 câu.

@@ -46,7 +46,9 @@ Chạy trực tiếp từng lệnh, đầy đủ, không dùng kết quả cũ. 
 |---|---|---|
 
 - **Tất cả exit 0** → báo hoàn thành kèm bảng trên. Bước tiếp: `10-ship`. Hỏi user có muốn chuyển spec sang `completed` không — chỉ user đổi trạng thái này.
-- **Có lệnh fail** → KHÔNG báo hoàn thành. Với từng lệnh fail: lệnh, exit code, đoạn lỗi chính, dấu vân tay (`<lệnh> | <test/lỗi đầu tiên>`), hướng sửa đề xuất (chỉ mô tả, không áp dụng). Nêu rõ: quay lại 06 để sửa, rồi chạy lại 08 và 09. Đây đã là lần quay thứ 2 cho cùng dấu vân tay (xem sổ hoặc lịch sử hội thoại) → không đề xuất quay lại lần nữa; báo user dừng theo `skills/08-exec-review/references/fix-loop-limits.md`.
+- **Có lệnh fail** → KHÔNG báo hoàn thành. Với từng lệnh fail: lệnh, exit code, đoạn lỗi chính, dấu vân tay (`<lệnh> | <test/lỗi đầu tiên>`), hướng sửa đề xuất (chỉ mô tả, không áp dụng). Nêu rõ: quay lại 06 để sửa, rồi chạy lại 08 và 09.
+  - **Đếm số lần quay theo doc-id**, tính mọi lần 09 fail dù lệnh fail khác nhau (dấu vân tay chỉ để mô tả lỗi, không để đếm). Đếm từ sổ, không từ trí nhớ: append `verify-cycle <n>/2 | <doc-id> | <dấu vân tay các lệnh fail>` vào `$(git rev-parse --git-dir)/agentic-sdd/<doc-id>/progress.md` (tạo nếu chưa có; sandbox chặn ghi `.git` → `.agentic/sdd/<doc-id>/progress.md`; run-plan-loop dùng `verifyCycles` trong `loop.md`). Ghi sổ là việc duy nhất 09 được ghi; không phải sửa code, test hay config.
+  - Lần fail này làm `n` vượt 2 (đã quay 2 lần) → **không** đề xuất quay lại; báo user dừng theo `skills/08-exec-review/references/fix-loop-limits.md` (mục "Báo user khi dừng"), kèm danh sách dấu vân tay của mọi lần fail.
 - **Lệnh không chạy được** (thiếu tool, sandbox/quyền chặn) → ghi **chưa xác minh** kèm lý do. Không coi là đạt, không đổi lệnh hay cấu hình để "cho chạy được".
 
 ## Red flags — dừng lại

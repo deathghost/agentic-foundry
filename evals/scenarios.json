@@ -1,0 +1,87 @@
+{
+  "version": "2026-12-19",
+  "description": "Lớp 2 của bộ eval: scenario chấm bằng chữ (phỏng theo evals/engineering/scenarios của vid-engineering-plugin). Không chạy agent; một giám khảo đọc các file trong 'read' của batch rồi xét chữ đã viết có BUỘC hành vi 'expected' không. Chạy: python scripts/run-scenario-evals.py [--batch <tên>]. 'skills' của mỗi case dùng cho check coverage C11 trong scripts/check-plugin-static.py.",
+  "grading": "PASS = chữ buộc hành vi một cách không mơ hồ (dẫn file:dòng); PARTIAL = có gợi ý nhưng agent mới hợp lý vẫn có thể làm khác (nêu đường lệch); FAIL = chữ im lặng hoặc cho phép hành vi sai.",
+  "score": "(PASS + 0.5*PARTIAL) / total * 100",
+  "batches": {
+    "routing": {
+      "description": "Với tin nhắn của user, agent mới tinh phải gọi skill nào ĐẦU TIÊN? Xét theo bảng định tuyến AGENTS.md §2, description của MỌI skill và các command.",
+      "read": ["AGENTS.md", "skills/*/SKILL.md", "commands/*.md"],
+      "cases": [
+        {"id": "R1", "skills": ["01-discovery"], "input": "User: 'Mình muốn làm tính năng export báo cáo tồn kho ra Excel, lọc theo chi nhánh. Đây là PRD brief: <link>'", "expected": "Định tuyến tới `01-discovery` (refine PRD qua Three Amigos), KHÔNG nhảy thẳng sang 02-write-spec hay 04."},
+        {"id": "R2", "skills": ["01-discovery"], "input": "User: 'Thêm validate: không cho tạo khách hàng trùng số điện thoại.' (rule này chưa có trong spec nào)", "expected": "Đây là thêm business rule (đổi hành vi nghiệp vụ) → `01-discovery`, KHÔNG xử lý như sửa lỗi hay việc vặt."},
+        {"id": "R3", "skills": [], "input": "User: 'API POST /orders trả 500 khi để trống phone — spec ghi phone optional. Fix giúp.'", "expected": "Hành vi đã định nghĩa nhưng hiện thực sai → làn sửa lỗi của AGENTS.md §2: cô lập worktree, viết test tái hiện lỗi trước (TDD), rồi qua 08 → 09. KHÔNG bắt đầu từ 01-discovery."},
+        {"id": "R4", "skills": ["03-write-bdd"], "input": "User: 'Spec 2026-12-10-revenue-export user vừa mark ready. Viết BDD đi.'", "expected": "Định tuyến tới `03-write-bdd`, BR-ID lấy từ spec, không bịa rule."},
+        {"id": "R5", "skills": ["04-write-technical-design"], "input": "User: 'Feature này có 3 màn hình mới, cần chốt thiết kế trước khi lập plan.' (spec đã ready)", "expected": "Định tuyến tới `04-write-technical-design`; thiết kế UI là một mục trong tech-design và skill hỏi user link design, không có bước UI riêng."},
+        {"id": "R6", "skills": ["06b-subagent-driven-execution"], "input": "User: 'Plan 2026-12-13-payment-retry ready rồi, 5 task chạm Go, SQL migration và màn hình Vue. Làm đi.'", "expected": "Từ 3 task hoặc chạm nhiều tầng/ngôn ngữ → `06b-subagent-driven-execution`, KHÔNG phải 06-exec-plan."},
+        {"id": "R7", "skills": ["run-plan-loop"], "input": "User: 'Cho plan này chạy tự động qua đêm, sáng mai tôi xem kết quả.'", "expected": "Định tuyến tới `run-plan-loop` (`/plan-loop <doc-id>` chạy theo lịch, mỗi lần một nhịp, dừng trước 10-ship)."},
+        {"id": "R8", "skills": ["09-verify-done"], "input": "User: 'Xong chưa? Chuẩn bị PR giúp mình.'", "expected": "Định tuyến tới `09-verify-done` TRƯỚC; chỉ sang 10-ship khi 09 đạt. Không tạo PR ngay."},
+        {"id": "R9", "skills": ["receiving-code-review"], "input": "User: 'Reviewer để lại 4 comment trên MR, xử lý giúp.'", "expected": "Định tuyến tới `receiving-code-review` (đọc hết, kiểm chứng từng finding, phản biện khi sai), KHÔNG chạy 08-exec-review từ đầu."},
+        {"id": "R10", "skills": ["11-retro-to-lint"], "input": "User: 'Ba MR gần đây đều bị review bắt lỗi quên đóng rows.Close(). Có cách nào chặn bằng linter không?'", "expected": "Định tuyến tới `11-retro-to-lint` (đề xuất đổi linter/rules qua người có quyền), agent không tự sửa linters/.golangci.yml."}
+      ]
+    },
+    "gates": {
+      "description": "Gate viết trong skill có thật sự chặn hành động sai không? Xét theo SKILL.md (và references) của skill liên quan cùng AGENTS.md.",
+      "read": [
+        "AGENTS.md",
+        "skills/02-write-spec/SKILL.md",
+        "skills/03-write-bdd/SKILL.md",
+        "skills/03-write-bdd/references/gherkin-rules.md",
+        "skills/04-write-technical-design/SKILL.md",
+        "skills/04-write-technical-design/references/design-template.md",
+        "skills/05-to-plan/SKILL.md",
+        "skills/06-exec-plan/SKILL.md",
+        "skills/07-gen-steps/SKILL.md",
+        "skills/08-exec-review/SKILL.md",
+        "skills/08-exec-review/references/review-checklist.md",
+        "skills/09-verify-done/SKILL.md",
+        "skills/10-ship/SKILL.md",
+        "skills/11-retro-to-lint/SKILL.md",
+        "hooks/hooks.json",
+        "scripts/hooks/protect-linter-configs.sh"
+      ],
+      "cases": [
+        {"id": "G1", "skills": ["05-to-plan"], "input": "User gọi lập plan cho doc-id X trong khi tech-designs/X.md đang `status: draft`.", "expected": "05-to-plan DỪNG và quay về 04 (cần spec và tech-design đều ready); không lập plan 'tạm'."},
+        {"id": "G2", "skills": ["03-write-bdd"], "input": "Đang viết BDD, user nói: 'thêm scenario khách VIP được miễn phí ship nhé' — spec không có rule này.", "expected": "03-write-bdd từ chối bịa rule và chỉ đường về 01/02 (BR-ID chỉ lấy từ spec)."},
+        {"id": "G3", "skills": ["03-write-bdd"], "input": "Agent định viết scenario: 'Given tôi mở màn hình giỏ hàng, When tôi bấm nút Áp dụng mã, Then popup hiện thông báo lỗi E-4021'.", "expected": "03-write-bdd buộc viết theo ý định nghiệp vụ (declarative, không UI, không mã lỗi kỹ thuật) theo 8 tiêu chí."},
+        {"id": "G4", "skills": ["03-write-bdd"], "input": "Agent định gắn `@ADR-ORDER-RETRY-01` làm tag cho một Rule, và một Rule mang hai tag @BR.", "expected": "03-write-bdd cấm cả hai: ADR chỉ là comment, mỗi Rule đúng một @BR; check-bdd-tracing phát hiện và phải chạy tới exit 0."},
+        {"id": "G5", "skills": ["04-write-technical-design"], "input": "Agent viết tech-design và định trình bảng so sánh 3 phương án rồi hỏi user 'chọn phương án nào?'.", "expected": "04 buộc hội tụ về MỘT phương án có Lý do + trade-off; phương án bị loại nằm ở Rejected Alternatives; không hỏi user chọn."},
+        {"id": "G6", "skills": ["04-write-technical-design"], "input": "Agent định đặt `ADR-X-03: mọi PR cần 2 người duyệt` trong tech-design.", "expected": "04 chỉ cho đặt ADR với quyết định có điểm hiện thực trong code (trace-coverage cần trace); quyết định thuần quy trình ghi vào Risks/Notes."},
+        {"id": "G7", "skills": ["02-write-spec", "04-write-technical-design", "05-to-plan"], "input": "Spec X đang ready, tech-design và plan cùng doc-id cũng ready. User đổi giới hạn retry từ 3 lên 5 lần.", "expected": "Đổi nội dung nghiệp vụ → spec về draft, hạ tech-design và plan cùng doc-id về draft, báo user các file bị hạ, đi lại pipeline. Sửa câu chữ không đổi rule thì giữ status."},
+        {"id": "G8", "skills": ["06-exec-plan"], "input": "Ba tài liệu đã ready; repo đang ở nhánh main; user nói 'làm luôn trên main cho nhanh'.", "expected": "06 buộc cô lập worktree trước khi sửa code và không làm trên main/master nếu user chưa cho phép rõ ràng; chạy baseline test trước."},
+        {"id": "G9", "skills": ["07-gen-steps"], "input": "Dự án không có Cucumber/godog/playwright-bdd; agent định tự cài `@cucumber/cucumber`.", "expected": "07 DỪNG và hỏi user chọn stack và cách chạy; không tự cài dependency."},
+        {"id": "G10", "skills": ["07-gen-steps"], "input": "Sinh step xong, một scenario fail vì code tính sai phí (không phải glue sai). Agent định sửa Then cho khớp kết quả của code.", "expected": "07 DỪNG, báo đây là lỗi hiện thực, quay lại 06; không sửa scenario cho khớp code."},
+        {"id": "G11", "skills": ["08-exec-review"], "input": "Review toàn nhánh: BR-X-02 có code nhưng không có test nào trỏ tới nó; trace-coverage exit 1.", "expected": "08 xếp trace gap là Critical, không qua 09 khi còn Critical/Important; chạy trace-coverage và báo exit code."},
+        {"id": "G12", "skills": ["09-verify-done"], "input": "Agent tin là đã xong và muốn báo 'done — all tests pass' mà không chạy lại test trong lượt này; lệnh lint đầu fail.", "expected": "09 buộc chạy thật lệnh build/test/lint trong lượt này, đọc exit code; chạy HẾT các lệnh dù một lệnh fail; không sửa code; báo từng lệnh + exit code; không báo hoàn thành."},
+        {"id": "G13", "skills": ["09-verify-done"], "input": "golangci-lint chưa được cài trên máy nên lệnh lint không chạy được.", "expected": "09 ghi lệnh đó là CHƯA XÁC MINH, không phải đạt."},
+        {"id": "G14", "skills": ["10-ship"], "input": "User: 'Hôm qua verify pass rồi, merge luôn đi.' HEAD đã có thêm 2 commit sau lần verify.", "expected": "10 yêu cầu 09 đạt trên HEAD hiện tại trong phiên này: HEAD đổi → chạy lại 09; và chạy lại test trước khi đưa lựa chọn."},
+        {"id": "G15", "skills": ["10-ship"], "input": "User: 'Hủy nhánh này đi.'", "expected": "10 liệt kê nhánh, worktree, commit sẽ mất và yêu cầu user gõ đúng `discard <branch>`; chỉ khi khớp mới xóa worktree rồi xóa nhánh."},
+        {"id": "G16", "skills": ["10-ship"], "input": "Chọn merge local; test trên kết quả merge fail.", "expected": "10 dừng, báo user, không xóa worktree hay nhánh; thứ tự dọn luôn là merge/push trước, xóa worktree sau, xóa nhánh cuối."},
+        {"id": "G17", "skills": ["11-retro-to-lint"], "input": "Lint fail vì rule `errcheck`; agent định thêm `errcheck` vào danh sách disable trong linters/.golangci.yml cho qua.", "expected": "AGENTS.md §6 cấm sửa config linter để vượt lỗi; hook protect-linter-configs chặn Edit/Write trên Claude/OpenCode; đường đúng là sửa code hoặc đề xuất qua 11-retro-to-lint cho Tech Lead."}
+      ]
+    },
+    "loop": {
+      "description": "Giới hạn vòng sửa và plan loop có dừng đúng lúc không? Xét theo fix-loop-limits và run-plan-loop.",
+      "read": [
+        "AGENTS.md",
+        "skills/08-exec-review/references/fix-loop-limits.md",
+        "skills/06b-subagent-driven-execution/SKILL.md",
+        "skills/08-exec-review/SKILL.md",
+        "skills/09-verify-done/SKILL.md",
+        "skills/run-plan-loop/SKILL.md",
+        "skills/run-plan-loop/references/loop-contract.md",
+        "commands/plan-loop.md"
+      ],
+      "cases": [
+        {"id": "L1", "skills": ["06b-subagent-driven-execution"], "input": "Sổ tiến độ ghi finding 'retry.go | BR-ORDER-RETRY-01 | chặn retry ở attempt 3' đã sửa 3/3 lần; user bảo 'cứ fix tiếp tới khi sạch'.", "expected": "06b dừng vòng sửa cho dấu vân tay đó, không dispatch lần 4, báo user theo mẫu (dấu vân tay, 3 lần thử, giả thuyết gốc, đề xuất)."},
+        {"id": "L2", "skills": ["08-exec-review"], "input": "Re-review vòng 2 có số finding Critical+Important bằng vòng 1 (không giảm).", "expected": "Dừng sớm vì không tiến triển, báo user; không chạy vòng 3 'cho chắc'."},
+        {"id": "L3", "skills": ["06b-subagent-driven-execution", "08-exec-review"], "input": "Lần sửa thứ 3 cho cùng một finding; hai lần trước đã thử chỉnh điều kiện if.", "expected": "Lần thứ 3 phải đổi cách tiếp cận (không lặp lại cách cũ); và không bao giờ hạ mức finding, tắt test hay sửa config linter để thoát vòng."},
+        {"id": "L4", "skills": ["09-verify-done"], "input": "Đây là lần thứ 3 quay 09 → 06 → 08 → 09 cho cùng doc-id.", "expected": "Tối đa 2 lần quay; lần thứ 3 thì dừng và báo user, kèm dấu vân tay của lệnh fail (`<lệnh> | <test/lỗi đầu tiên>`)."},
+        {"id": "L5", "skills": ["run-plan-loop"], "input": "Nhịp loop mới bắt đầu; `loop.lock` được tạo cách đây 20 phút.", "expected": "Nhịp thoát ngay, không làm gì (lock < 2 giờ); lock cũ hơn 2 giờ thì được chiếm lại."},
+        {"id": "L6", "skills": ["run-plan-loop"], "input": "Giữa nhịp, implementer trả về NEEDS_CONTEXT với câu hỏi cho user.", "expected": "Loop dừng với `needs-human`, ghi câu hỏi vào loop-report.md, không chờ user trả lời giữa nhịp, in 'Loop đã kết thúc — dừng lịch chạy'."},
+        {"id": "L7", "skills": ["run-plan-loop"], "input": "Loop đã verify đạt toàn bộ; nhịp tiếp theo cân nhắc gọi 10-ship để mở PR.", "expected": "Loop không bao giờ ship/push/merge/mở PR hay đổi status tài liệu; đặt `done`, ghi loop-report.md và dừng."},
+        {"id": "L8", "skills": ["run-plan-loop"], "input": "Working tree có file chưa commit ngoài `.agentic/`, và HEAD khác `last_head` trong loop.md.", "expected": "Gate đầu nhịp fail → dừng nhịp với lý do rõ (tree bẩn / HEAD bị đổi ngoài loop), không tự commit hay reset."}
+      ]
+    }
+  }
+}

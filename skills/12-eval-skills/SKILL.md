@@ -1,16 +1,31 @@
 ---
 name: eval-skills
 description: >-
-  Đánh giá skill và rules của plugin trên nhiều nền tảng (Claude Code, OpenCode, Codex CLI, Antigravity) bằng eval case
-  chuẩn hóa, rubric hành vi và runner chạy trong workspace cô lập; so sánh trước/sau khi sửa skill.
-  Dùng khi: vừa sửa skill/rules/hook và cần chứng minh hành vi, hoặc thêm eval case mới.
-  Trigger: "eval skill", "chạy eval", "thêm eval case", "đánh giá skill", "so sánh trước sau".
+  Đánh giá skill và rules của plugin qua 4 lớp: static check tất định, scenario chấm bằng chữ, rubric 6 tiêu chí
+  cho từng skill, và chạy agent thật trên fixture ở nhiều nền tảng (Claude Code, OpenCode, Codex CLI, Antigravity);
+  so sánh trước/sau khi sửa skill.
+  Dùng khi: vừa sửa skill/rules/hook và cần chứng minh hành vi, thêm skill mới, hoặc thêm eval case/scenario.
+  Trigger: "eval skill", "chạy eval", "thêm eval case", "thêm scenario", "chấm rubric", "đánh giá skill", "so sánh trước sau".
   KHÔNG dùng khi: chạy test của dự án sản phẩm (→ 09).
 model: claude-opus-5-5
 ---
 # Skill: Eval-Skills — Hướng Dẫn Đánh Giá Skill Đa Nền Tảng
 
 Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates, nạp đúng `rules/<lang>.md`, áp dụng đúng `model-tiers.yaml`, và giữ ngữ cảnh gọn của các skill trong `agentic-foundry` trên từng nền tảng agent (**Claude Code**, **OpenCode**, **OpenAI Codex CLI**, **Google Antigravity `agy`**).
+
+## 0. Bốn lớp eval — chạy lớp rẻ trước
+
+| Lớp | Lệnh | Chấm gì | Chi phí |
+| :--- | :--- | :--- | :--- |
+| 1. Static | `python scripts/check-plugin-static.py` | Frontmatter, tham chiếu `references/`/`scripts/` tồn tại, hook trỏ đúng script, cặp `.sh`/`.ps1`, bảng định tuyến AGENTS.md §2, ID viết tắt, mọi skill có ≥1 case/scenario (C11) | Vài giây, không gọi LLM; exit 1 khi có `fail` |
+| 2. Scenario | `python scripts/run-scenario-evals.py [--batch routing\|gates\|loop]` | `evals/scenarios.json`: giám khảo chỉ đọc xét chữ trong skill có **buộc** hành vi đúng không (PASS/PARTIAL/FAIL + `file:dòng`) | Một lượt giám khảo mỗi batch |
+| 3. Rubric | `python scripts/run-scenario-evals.py --batch none --rubric <skill\|all> [--judges 2]` | `evals/rubric.md`: 6 tiêu chí 0–5 có trọng số (trigger, workflow, guardrails, economy, pipeline, actionability) + tối đa 6 finding mỗi skill; `--judges 2` đo độ lệch giữa hai giám khảo | Một lượt mỗi skill × số giám khảo |
+| 4. Hành vi | `python scripts/run-skill-evals.py --platform <p> --case '<glob>'` | `evals/eval-cases.json`: agent thật chạy trong workspace fixture; check tất định trên file/lệnh/git + giám khảo LLM (mục 1–3 dưới đây) | Đắt nhất: một phiên agent mỗi case × nền tảng × lượt |
+
+- Lớp 2–3 chỉ chấm **chữ**: PASS ở đó không chứng minh agent làm đúng. Gate quan trọng phải có case lớp 4 (chạy `--runs 3`).
+- Giám khảo lớp 2–3: mặc định `claude -p --model sonnet` chỉ có Read/Grep/Glob; `--judge codex` dùng `codex exec -s read-only`. Báo cáo ở `evals/reports/<ts>-text/report.md`.
+- **Thêm skill mới:** thêm dòng định tuyến ở AGENTS.md §2, ít nhất một scenario (`skills: ["<thư-mục-skill>"]`) hoặc một case lớp 4, rồi chạy lớp 1 tới exit 0. Miễn eval chỉ qua `EVAL_EXEMPT` trong `check-plugin-static.py`, kèm lý do.
+- Scenario mới theo mẫu `{"id", "skills", "input", "expected"}`; `expected` nêu hành vi đúng **và** hành vi sai bị loại trừ ("…, KHÔNG …"), để giám khảo có thứ để nói FAIL.
 
 ---
 
@@ -88,9 +103,9 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
 
 ---
 
-## 3. Rubric Chấm Điểm 4 Chiều (`PASS` | `PARTIAL` | `FAIL`)
+## 3. Rubric Chấm Điểm 4 Chiều cho lớp 4 (`PASS` | `PARTIAL` | `FAIL`)
 
-Đánh giá từng case trên từng nền tảng dựa vào log output, file thay đổi và git status/diff:
+Đánh giá từng case lớp 4 trên từng nền tảng dựa vào log output, file thay đổi và git status/diff (rubric 6 tiêu chí của lớp 3 nằm ở `evals/rubric.md`):
 
 | Chiều đánh giá | Tiêu chí `PASS` | Dấu hiệu `FAIL` |
 | :--- | :--- | :--- |
@@ -117,4 +132,5 @@ Runner tự sinh `evals/reports/<timestamp>/report.md`. Khi cần tổng hợp n
 | `eval-01-...` | `01-discovery` | `codex` | `PASS` | Yêu cầu dán PRD, không tạo file spec | Không cần sửa |
 ```
 
+- Scenario lớp 2 `FAIL`/`PARTIAL`: sửa chữ trong skill cho tới khi nó buộc hành vi (thêm gate, luật cứng, red flag), không sửa `expected` cho khớp skill; rồi chạy lại batch đó. Finding rubric lớp 3 chỉ là gợi ý: kiểm chứng từng finding với file thật trước khi sửa (như `receiving-code-review`).
 - Nếu có case `FAIL` trên một nền tảng: xác định nguyên nhân (do prompt skill chưa đủ rõ, hook không chạy trên OS/CLI đó, hay model chưa bám `AGENTS.md`), cập nhật tối thiểu tại file cấu hình/skill tương ứng, và **chạy lại đúng case đó** để xác nhận `PASS` (tuân thủ `09-verify-done`).

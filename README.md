@@ -34,6 +34,7 @@ agentic-foundry/
 ├── agents/                          # 6 Subagents: spec-auditor, codebase-explorer, go/java/frontend/sql-reviewer
 ├── skills/                          # 10 bước + 06b + run-plan-loop + 11-retro-to-lint + 12-eval-skills + receiving-code-review (chi tiết dài ở skills/*/references/)
 ├── scripts/                         # Shell scripts kiểm tra gate, trace coverage và linter hooks
+├── evals/                           # Bộ eval 4 lớp: scenarios.json + rubric.md (chấm chữ), eval-cases.json + fixtures/ (chạy agent thật)
 └── linters/                         # File cấu hình mẫu cho Go, JS/TS/Vue, CSS, SQL, Java
 ```
 
@@ -124,3 +125,18 @@ codex --profile fast "Thực hiện skills/09-verify-done/SKILL.md cho doc-id 20
 
 ### D. Google Antigravity (`agy`)
 Khởi chạy `agy` tại thư mục dự án (đọc `GEMINI.md` và `model-tiers.yaml`) và điều phối theo từng bước từ `skills/01-discovery` tới `skills/10-ship`.
+
+---
+
+## 4. Đánh Giá Chính Plugin (Eval)
+
+Sau khi sửa skill, rules hay hook, chạy từ rẻ tới đắt (chi tiết ở `skills/12-eval-skills/SKILL.md`):
+
+```bash
+python scripts/check-plugin-static.py                      # lớp 1: check tất định, vài giây, exit 1 khi có lỗi
+python scripts/run-scenario-evals.py                       # lớp 2: scenario chấm chữ (routing / gates / loop)
+python scripts/run-scenario-evals.py --batch none --rubric all --judges 2   # lớp 3: rubric 6 tiêu chí cho mọi skill
+python scripts/run-skill-evals.py --platform claude --case 'eval-0[1-4]-*' --runs 3   # lớp 4: agent thật trên fixture
+```
+
+Lớp 2–3 chỉ chứng minh chữ trong skill đủ chặt; gate quan trọng cần thêm case lớp 4. Thêm skill mới thì phải có dòng định tuyến trong AGENTS.md §2 và ít nhất một scenario hoặc eval case, nếu không lớp 1 báo fail.

@@ -1,6 +1,5 @@
 # Kết quả chạy eval (log, report) — sinh lại được bằng scripts/run-skill-evals.*
 evals/reports/
-evals/workspace/
 
 # Python
 __pycache__/
