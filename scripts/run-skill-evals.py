@@ -47,6 +47,9 @@ SNAPSHOT_IGNORE_PREFIXES = (".gocache", ".codex-gocache", ".gotmp")
 # Cache của Go và golangci-lint mặc định nằm trong %LOCALAPPDATA% / ~/.cache: sandbox workspace-write của Codex
 # chặn ghi vào đó ("Access is denied"), nên `go test` và linter không chạy được. Runner trỏ chúng vào trong workspace.
 AGENT_CACHE_DIRS = {"GOCACHE": ".gocache", "GOLANGCI_LINT_CACHE": ".gocache-lint", "GOTMPDIR": ".gotmp"}
+# Thư mục tạm riêng cho mỗi lượt: agent hay tự đặt tên cố định (vd. %TEMP%/retro-lint-probe), nên các lượt chạy
+# song song dùng chung TEMP của máy sẽ ghi đè lên nhau. Nằm ngoài workspace để `git status` của agent vẫn sạch.
+TEMP_VARS = ("TEMP", "TMP", "TMPDIR")
 
 # Workspace là bản sao tạm, nhưng lệnh Bash vẫn chạy trên máy thật: chỉ mở các lệnh dev cần cho eval.
 _DEV_COMMANDS = [
@@ -64,7 +67,8 @@ _DEV_COMMANDS += [f"{tool} -C * {rest}" for tool, _, rest in (c.partition(" ") f
 # agy chạy lệnh qua PowerShell trên Windows: mở thêm vài lệnh chỉ đọc. Lệnh ghép (`a; b`) vẫn có thể bị chặn.
 _AGY_EXTRA_COMMANDS = ["Get-ChildItem *", "Get-Content *", "Select-String *", "Test-Path *", "Get-Location"]
 DEFAULT_CLAUDE_TOOLS = (
-    ["Read", "Glob", "Grep", "Edit", "Write", "Skill", "Task", "Agent", "TodoWrite"]
+    # Không có Edit/Write trần: quyền ghi được giới hạn theo lượt trong run_agent (claude_write_rule).
+    ["Read", "Glob", "Grep", "Skill", "Task", "Agent", "TodoWrite"]
     + [f"Bash({c})" for c in _DEV_COMMANDS]
     + [f"PowerShell({c})" for c in _DEV_COMMANDS]
 )
@@ -216,8 +220,18 @@ def diff_snapshots(before: dict, after: dict, ws: Path) -> dict:
 
 # ---------------------------------------------------------------- chạy agent
 
-def agent_env(ws: Path) -> dict:
+def claude_write_rule(root: Path) -> str:
+    """Chỉ cho ghi file dưới `root` (rule Edit áp dụng cho cả Write). Chỉ đặt TEMP là chưa đủ: agent suy ra
+    %TEMP% của máy từ đường dẫn workspace rồi ghi thẳng vào đó bằng đường dẫn tuyệt đối."""
+    path = root.as_posix()
+    if re.match(r"^[A-Za-z]:/", path):
+        path = f"/{path[0].lower()}{path[2:]}"
+    return f"Edit(/{path}/**)"
+
+
+def agent_env(ws: Path, tmp: Path) -> dict:
     env = dict(os.environ)
+    env.update({var: str(tmp) for var in TEMP_VARS})
     for var, rel in AGENT_CACHE_DIRS.items():
         target = ws / rel
         target.mkdir(parents=True, exist_ok=True)
@@ -324,15 +338,19 @@ def parse_agy_stream(raw: str) -> dict:
 
 def run_agent(plat: str, exe: str, case: dict, ws: Path, run_dir: Path, model: str, args) -> dict:
     prompt = case["prompt"]
+    # Tên ngắn: đường dẫn tạm của toolchain rất sâu, dễ vượt giới hạn 260 ký tự của Windows.
+    tmp = Path(tempfile.mkdtemp(prefix="t-", dir=ws.parent))
     if plat == "claude":
-        tools = case.get("claude_allowed_tools") or DEFAULT_CLAUDE_TOOLS
+        # ws.parent: gồm workspace, thư mục tạm và worktree mà agent tạo cạnh workspace (`git worktree add ../<dir>`).
+        tools = case.get("claude_allowed_tools") or [*DEFAULT_CLAUDE_TOOLS, claude_write_rule(ws.parent)]
         # Plugin nạp từ bản chép riêng NGOÀI workspace: Claude Code coi mọi file nằm trong thư mục plugin
         # đang nạp là "sensitive file" và từ chối Edit/Write, nên --plugin-dir trỏ vào workspace sẽ làm mọi
         # case cần ghi file FAIL vì runner. Bản chép riêng cũng giống cách cài thật (claude plugin add).
         plugin_dir = ws.with_name(ws.name + ".plugin")
         if not plugin_dir.exists():
             shutil.copytree(ROOT, plugin_dir, ignore=_ignore_payload)
-        cmd = [exe, "-p", prompt, "--plugin-dir", str(plugin_dir), "--output-format", "stream-json", "--verbose",
+        # --add-dir: agent thấy thư mục tạm trong danh sách thư mục làm việc và được cd/chạy lệnh ở đó.
+        cmd = [exe, "-p", prompt, "--plugin-dir", str(plugin_dir), "--add-dir", str(tmp), "--output-format", "stream-json", "--verbose",
                "--allowedTools", *tools, "--permission-mode", "acceptEdits"]
         if not args.with_user_settings:
             cmd += ["--setting-sources", "project,local"]
@@ -361,10 +379,10 @@ def run_agent(plat: str, exe: str, case: dict, ws: Path, run_dir: Path, model: s
         cmd.append(prompt)
 
     started = time.time()
-    rc, raw = run_process(cmd, ws, args.timeout, env=agent_env(ws))
+    rc, raw = run_process(cmd, ws, args.timeout, env=agent_env(ws, tmp))
     (run_dir / "agent.log").write_text(raw, encoding="utf-8")
     result = {"exit": rc, "seconds": round(time.time() - started, 1), "final": "", "tools": [], "commands": [],
-              "skills": [], "cost_usd": None, "turns": None, "evidence_log": raw,
+              "skills": [], "cost_usd": None, "turns": None, "evidence_log": raw, "tmp": str(tmp),
               "tool_results": [], "tool_errors": []}
     if plat == "claude":
         result.update(parse_claude_stream(raw))
@@ -758,12 +776,13 @@ def main(argv: list[str]) -> int:
                 verdict = final_verdict(agent, checks, judge)
                 rows.append({**base_row, "run": run, "model": model, "verdict": verdict, "exit": agent["exit"],
                              "seconds": agent["seconds"], "cost_usd": agent["cost_usd"], "skills": agent["skills"],
-                             "checks": checks, "judge": judge, "workspace": str(ws),
+                             "checks": checks, "judge": judge, "workspace": str(ws), "tmp": agent["tmp"],
                              "run_dir": str(run_dir.relative_to(ROOT))})
                 print(f"    -> {verdict} (exit {agent['exit']}, {agent['seconds']}s)")
                 if args.cleanup:
                     rmtree_force(ws)
                     rmtree_force(ws.with_name(ws.name + ".plugin"))
+                    rmtree_force(Path(agent["tmp"]))
 
     meta = {"ts": ts, "platforms": platforms, "case_filter": args.case, "runs": args.runs,
             "judge": "tắt (--no-judge)" if args.no_judge else f"claude --model {args.judge_model}",
