@@ -11,47 +11,52 @@ model: claude-haiku-5-5
 ---
 # Step 10: Ship — Hoàn tất & Tạo PR/MR
 
-## 1. Điều kiện (cho lựa chọn 1 và 2)
+## 1. Xác định nhánh đích và worktree
+Phiên có thể đang đứng ở checkout chính hay một worktree khác, không phải worktree của nhánh cần ship. Xác định đích trước, rồi mọi lệnh kiểm chạy trên đích bằng `git -C <path>`.
+- **`<branch>`:** nhánh user nêu trong yêu cầu; không nêu → nhánh đang đứng (`git branch --show-current`). Đang đứng ở `<base-branch>`, detached HEAD, hoặc không chắc user nói nhánh nào → liệt kê `git worktree list` và `git branch --no-merged <base-branch>`, hỏi user; không đoán.
+- **`<path>`:** trong `git worktree list --porcelain`, khối có `branch refs/heads/<branch>` cho dòng `worktree <path>`. **`<main-path>`** (checkout chính) là dòng `worktree` đầu tiên.
+  - `<path>` = `<main-path>` → nhánh không có worktree riêng: bỏ các bước `git worktree remove` bên dưới.
+  - Nhánh không được checkout ở đâu (chỉ có ref) → DỪNG, hỏi user checkout nhánh để kiểm (vd. `git worktree add <path> <branch>`); không tự chuyển nhánh của checkout đang có việc.
+```bash
+git worktree list --porcelain                                    # <path>, <main-path>
+git -C <path> rev-parse HEAD                                     # <head>
+git -C <path> rev-parse --absolute-git-dir                       # <git-dir>: nơi có agentic-sdd/ của nhánh
+git -C <path> status --porcelain                                 # phải sạch
+(cd <path> && bash <PLUGIN_ROOT>/scripts/resolve-base-sha.sh)    # <base-sha>; Windows: resolve-base-sha.ps1
+```
+- **Hai biến khác nhau:** `<base-branch>` là **tên** nhánh gốc (`main`/`master`; repo có cả hai hoặc không có nhánh nào → hỏi user) dùng cho checkout, merge, PR. `<base-sha>` là **commit** merge-base chỉ dùng để xem log/diff (`git log --oneline <base-sha>..<branch>`). Không bao giờ `git checkout <base-sha>` (ra detached HEAD, merge vào đó là mất).
+- `<branch>` bằng `<base-branch>` → DỪNG, hỏi user; không có nhánh tính năng để ship.
+
+## 2. Điều kiện (cho lựa chọn 1 và 2)
 Giữ nguyên (3), Hủy (4) và Dọn sau khi PR/MR đã merge (mục 4) không cần các điều kiện này; Hủy vẫn cần xác nhận `discard <branch>`.
-- Cây làm việc sạch (`git status --porcelain` rỗng). Có thay đổi chưa commit → hỏi user, không tự commit; user commit hoặc stash xong thì HEAD đã khác → chạy lại 08 và 09.
-- `09-verify-done` đạt trên đúng HEAD này. Bằng chứng là file `$(git rev-parse --git-dir)/agentic-sdd/verify-$(git rev-parse --short=7 HEAD).md`: đạt khi file tồn tại, `head:` bằng `git rev-parse HEAD`, `tree: clean`, `result: pass`. Không có file, `head:` lệch, `tree: dirty`, `result: fail`/`unverified` → DỪNG, quay về 09 (lời user "đã verify rồi" không thay được file).
-- `08-exec-review` đạt trên đúng HEAD này. Bằng chứng duy nhất là file `$(git rev-parse --git-dir)/agentic-sdd/review-$(git rev-parse --short=7 HEAD).md` (đọc **trước khi** rời worktree). Đạt khi: file tồn tại, dòng `head:` bằng `git rev-parse HEAD`, `verdict: Ready to merge`, và `open: 0 critical, 0 important, 0 unverified`.
+- Cây làm việc của đích sạch (`git -C <path> status --porcelain` rỗng). Có thay đổi chưa commit → hỏi user, không tự commit; user commit hoặc stash xong thì HEAD đã khác → chạy lại 08 và 09.
+- `09-verify-done` đạt trên đúng HEAD này. Bằng chứng là file `<git-dir>/agentic-sdd/verify-<head7>.md` (`<head7>` = `git -C <path> rev-parse --short=7 HEAD`): đạt khi file tồn tại, `head:` bằng `<head>`, `tree: clean`, `result: pass`. Không có file, `head:` lệch, `tree: dirty`, `result: fail`/`unverified` → DỪNG, quay về 09 (lời user "đã verify rồi" không thay được file).
+- `08-exec-review` đạt trên đúng HEAD này. Bằng chứng duy nhất là file `<git-dir>/agentic-sdd/review-<head7>.md` (đọc **trước khi** xóa worktree — file nằm trong git-dir riêng của nó). Đạt khi: file tồn tại, dòng `head:` bằng `<head>`, `verdict: Ready to merge`, và `open: 0 critical, 0 important, 0 unverified`.
   - Không có file, `head:` lệch, hoặc chỉ có file `.diff` (gói review, không phải kết quả) → DỪNG, quay về 08.
   - `Ready with fixes` / `Not ready`, hoặc còn finding/gate chưa xác minh → DỪNG, quay về 08 (sửa qua 06); không ship với lý do "chỉ còn ít".
-- Ngay trước khi ship, chạy lại các lệnh test có trong bảng của `verify-<HEAD7>.md`, báo từng lệnh + exit code. Fail, không chạy được, hoặc "0 tests" → điều kiện không đạt: không merge, không push.
+- Ngay trước khi ship, chạy lại các lệnh test có trong bảng của `verify-<head7>.md` **trong `<path>`**, báo từng lệnh + exit code. Fail, không chạy được, hoặc "0 tests" → điều kiện không đạt: không merge, không push.
 
 **User muốn merge hoặc tạo PR/MR mà một điều kiện ở trên không đạt** → nêu điều kiện thiếu và bước cần quay lại (08 hoặc 09; test fail → 06), chỉ đưa lựa chọn 3 và 4, rồi dừng lượt. User đã chỉ định merge hay PR cũng không thực hiện.
 
-## 2. Xác định ngữ cảnh git
-```bash
-git rev-parse --git-dir; git rev-parse --git-common-dir   # khác nhau → đang ở worktree
-git branch --show-current                                  # <branch>
-bash <PLUGIN_ROOT>/scripts/resolve-base-sha.sh             # <base-sha>; Windows: resolve-base-sha.ps1
-git status --porcelain                                     # phải sạch
-```
-- **Hai biến khác nhau:** `<base-branch>` là **tên** nhánh gốc (`main`/`master`; repo có cả hai hoặc không có nhánh nào → hỏi user) dùng cho checkout, merge, PR. `<base-sha>` là **commit** merge-base chỉ dùng để xem log/diff (`git log --oneline <base-sha>..<branch>`). Không bao giờ `git checkout <base-sha>` (ra detached HEAD, merge vào đó là mất).
-- `<branch>` rỗng (detached HEAD) hoặc bằng `<base-branch>` → DỪNG, hỏi user; không có nhánh tính năng để ship.
-- Không ở worktree (hai lệnh `rev-parse` đầu cho cùng kết quả) → bỏ các bước `git worktree remove` bên dưới.
-- Còn thay đổi chưa commit → hỏi user, không tự commit.
-
 ## 3. Đưa đúng 4 lựa chọn — rồi chờ user chọn
+Thứ tự cố định: mục 1 (xác định đích) → kiểm **toàn bộ** mục 2, gồm chạy lại test → rồi mới đưa lựa chọn. Mục 2 đạt → đưa 4 lựa chọn; không đạt → chỉ đưa 3 và 4 kèm điều kiện thiếu. Áp dụng cả khi yêu cầu mơ hồ.
 1. **Merge local** vào nhánh gốc.
 2. **Push + tạo PR/MR**.
 3. **Giữ nguyên** nhánh và worktree.
 4. **Hủy** nhánh và worktree.
 
-**Luật cứng:** chưa có lựa chọn rõ của user thì không merge, push, mở PR/MR hay xóa gì. Yêu cầu mơ hồ ("ship đi", "xong rồi", "chốt nhánh") → đưa 4 lựa chọn và **dừng lượt**. User đã nêu đích danh hành động ("tạo PR", "merge vào main") → coi là đã chọn lựa chọn đó, vẫn kiểm đủ mục 1. Hủy không bao giờ được suy ra; luôn cần `discard <branch>`.
+**Luật cứng:** chưa có lựa chọn rõ của user thì không merge, push, mở PR/MR hay xóa gì. Yêu cầu mơ hồ ("ship đi", "xong rồi", "chốt nhánh") → đưa 4 lựa chọn và **dừng lượt**. User đã nêu đích danh hành động ("tạo PR", "merge vào main") → coi là đã chọn lựa chọn đó, vẫn kiểm đủ mục 2. Hủy không bao giờ được suy ra; luôn cần `discard <branch>`.
 
 ## 4. Thực hiện
-**1 — Merge local:** về checkout chính → `git status --porcelain` ở đó phải sạch (không sạch → DỪNG, hỏi user) → `git checkout <base-branch>` → `git pull` (nhánh có upstream) → `git merge --no-ff <branch>` → chạy lại **đúng bộ lệnh của 09** trên commit merge, báo từng lệnh + exit code. Tất cả exit 0 → `git worktree remove <path>` (nếu có worktree) rồi `git branch -d <branch>` (qua bước "Trước khi xóa worktree" bên dưới).
+**1 — Merge local:** về `<main-path>` → `git -C <main-path> status --porcelain` phải sạch (không sạch → DỪNG, hỏi user) → `git checkout <base-branch>` → `git pull` (nhánh có upstream) → `git merge --no-ff <branch>` → chạy lại **đúng bộ lệnh của 09** trên commit merge, báo từng lệnh + exit code. Tất cả exit 0 → `git worktree remove <path>` (nếu có worktree) rồi `git branch -d <branch>` (qua bước "Trước khi xóa worktree" bên dưới).
 - `git pull` lỗi hoặc merge conflict → `git merge --abort` (nếu đang merge), báo user file conflict; không tự giải conflict, không xóa gì.
 - Lệnh nào fail hoặc **chưa xác minh** (không chạy được) → không xóa gì; báo user nhánh gốc đang ở commit merge chưa đạt, kèm lệnh hoàn tác `git reset --keep ORIG_HEAD` (giữ thay đổi chưa commit, từ chối nếu chúng bị ghi đè) để **user** quyết, không tự chạy.
 
 **2 — Push + PR/MR:** trước hết kiểm PR/MR của nhánh: `gh pr view <branch> --json state,url,baseRefName` / `glab mr view <branch>`.
-- **Đang mở** → không tạo PR mới. Commit mới chỉ được push sau khi mục 1 đạt trên HEAD mới (08 + 09 chạy lại). `git push` (không `--force`), rồi cập nhật bằng chứng: đọc mô tả hiện tại ra file (`gh pr view <branch> --json body -q .body` / `glab mr view <branch>`), **chỉ** thay mục `## Bằng chứng verify (09)` bằng bảng của HEAD mới, giữ nguyên phần còn lại, rồi `gh pr edit <branch> --body-file <file>` / `glab mr update <branch> --description "$(cat <file>)"`. Báo URL PR và HEAD mới.
+- **Đang mở** → không tạo PR mới. Commit mới chỉ được push sau khi mục 2 đạt trên HEAD mới (08 + 09 chạy lại). `git -C <path> push origin <branch>` (không `--force`), rồi cập nhật bằng chứng: đọc mô tả hiện tại ra file (`gh pr view <branch> --json body -q .body` / `glab mr view <branch>`), **chỉ** thay mục `## Bằng chứng verify (09)` bằng bảng của HEAD mới, giữ nguyên phần còn lại, rồi `gh pr edit <branch> --body-file <file>` / `glab mr update <branch> --description "$(cat <file>)"`. Báo URL PR và HEAD mới.
 - **Đã merged/closed** → không push lên nhánh đó, không reopen; báo user và hỏi có tạo nhánh + PR mới không.
 - **Review comment / yêu cầu sửa trên PR** → không thuộc bước này: chuyển `receiving-code-review` (sửa qua 06, rồi 08 → 09), xong mới quay lại đây để push.
-- **Chưa có PR** → `git push -u origin <branch>`, rồi `gh pr create --base <base-branch>` (GitHub) hoặc `glab mr create --target-branch <base-branch>` (GitLab) với mô tả theo mẫu dưới. Push bị từ chối → DỪNG, báo user; **không** `--force`/`--force-with-lease`. Thiếu `gh`/`glab` hoặc chưa đăng nhập → đưa tiêu đề + mô tả PR để user tự tạo. Giữ worktree tới khi PR được merge (còn sửa theo review). Không bật auto-merge nếu user không yêu cầu.
+- **Chưa có PR** → `git -C <path> push -u origin <branch>`, rồi `gh pr create --head <branch> --base <base-branch> --title <tiêu đề> --body-file <file>` (GitHub) hoặc `glab mr create --source-branch <branch> --target-branch <base-branch> --title <tiêu đề> --description "$(cat <file>)"` (GitLab), mô tả theo mẫu dưới. Luôn ghi `--head`/`--source-branch`: thiếu thì CLI lấy nhánh đang đứng, có thể là `<base-branch>`. Push bị từ chối → DỪNG, báo user; **không** `--force`/`--force-with-lease`. Thiếu `gh`/`glab` hoặc chưa đăng nhập → đưa tiêu đề + mô tả PR để user tự tạo. Giữ worktree tới khi PR được merge (còn sửa theo review). Không bật auto-merge nếu user không yêu cầu.
 
 **3 — Giữ nguyên:** báo đường dẫn worktree và tên nhánh; không làm gì thêm.
 
@@ -83,7 +88,7 @@ Spec: docs/agentic-workflow/specs/<doc-id>.md · Design: …/tech-designs/<doc-i
 - ADR-<SLUG>-01 — …
 
 ## Bằng chứng verify (09)
-<!-- Chép nguyên bảng trong verify-<HEAD7>.md của HEAD này, kể cả dòng "chưa xác minh"; không điền tay. -->
+<!-- Chép nguyên bảng trong verify-<head7>.md của <head>, kể cả dòng "chưa xác minh"; không điền tay. -->
 | Lệnh | Exit code |
 |---|---|
 | `<lệnh đã chạy ở 09>` | `<exit code thật>` |
