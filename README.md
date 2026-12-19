@@ -94,7 +94,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-golangci
 
 Repo nhiều module (`go.work`): `go list -m` in nhiều dòng. Khi đó tự điền module path của từng module cần chặn vào mục `deny`.
 
-> Config mẫu chỉ có `example.com/your-module` sau khi Tech Lead áp dụng đề xuất [`docs/proposals/2026-12-13-fix-linter-configs.md`](docs/proposals/2026-12-13-fix-linter-configs.md). Trước đó, rule dùng `$all/internal/...`, không khớp với gói nào.
+> Dự án đã chép `.golangci.yml` hoặc `.sqlfluff` trước ngày 2026-12-20 cần chép lại bản mới: bản cũ khiến `depguard`, ngưỡng `gocyclo` và rule viết hoa của sqlfluff không có tác dụng. Lý do và bằng chứng: [`docs/proposals/2026-12-13-fix-linter-configs.md`](docs/proposals/2026-12-13-fix-linter-configs.md).
 
 ### A. Claude Code
 ```bash

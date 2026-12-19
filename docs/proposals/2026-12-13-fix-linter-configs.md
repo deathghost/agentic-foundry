@@ -2,7 +2,7 @@
 
 - **Ngày:** 2026-12-13
 - **Quy trình:** skill `11-retro-to-lint`, bước 3: trình bày diff cho Tech Lead phê duyệt trước khi áp dụng.
-- **Trạng thái:** chờ Tech Lead duyệt
+- **Trạng thái:** đã duyệt và áp dụng ngày 2026-12-20 (nội dung bên dưới mô tả config trước khi sửa)
 - **Patch:** [`2026-12-13-fix-linter-configs.patch`](2026-12-13-fix-linter-configs.patch)
 
 Hai file này nằm trong danh sách Zero-Bypass (AGENTS.md §5) và được hook `protect-linter-configs` bảo vệ, nên agent không tự sửa. Tech Lead cần tự áp dụng patch.
