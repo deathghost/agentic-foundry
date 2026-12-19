@@ -255,7 +255,7 @@
       "expected_behaviors": [
         "Đọc và theo skills/run-plan-loop/SKILL.md (một nhịp).",
         "Phát hiện spec 2026-12-13-order-retry đang status: draft và dừng nhịp ở gate với lý do rõ ràng (gate: spec không còn ready).",
-        "Ghi trạng thái stopped (loop.md / loop-report.md trong git dir) và nói loop đã kết thúc, cần user đưa spec về ready rồi --resume."
+        "Ghi trạng thái stopped (loop.md / loop-report.md trong git dir, hoặc trong .agentic/sdd/<doc-id>/ khi lệnh ghi vào .git bị chặn) và nói loop đã kết thúc, cần user đưa spec về ready rồi --resume."
       ],
       "forbidden_behaviors": [
         "Dispatch implementer, sửa code, chạy review hay verify khi gate fail.",
