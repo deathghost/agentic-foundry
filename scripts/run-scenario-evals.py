@@ -293,6 +293,9 @@ def write_report(out_dir: Path, meta: dict, static: dict | None, scen: list[dict
     return path
 
 
+ABBR = {"PASS": "P", "PARTIAL": "p~", "FAIL": "F", "ERROR": "E"}
+
+
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description="Chấm skill bằng chữ: scenario (lớp 2) và rubric (lớp 3).")
     p.add_argument("--batch", default="*", help="lọc batch scenario theo tên (glob); 'none' để bỏ qua scenario")
@@ -341,7 +344,7 @@ def main(argv: list[str]) -> int:
         kind, name, j = job
         if kind == "scen":
             res = run_batch(name, batches[name], j, args, out_dir)
-            summary = " ".join(f"{r['id']}:{r['verdict'][0]}" for r in res["results"])
+            summary = " ".join(f"{r['id']}:{ABBR.get(r['verdict'], r['verdict'][:4])}" for r in res["results"])
         else:
             res = run_rubric(name, j, all_skills, args, out_dir)
             summary = res.get("total", res.get("error", "?"))
