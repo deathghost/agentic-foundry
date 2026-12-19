@@ -81,7 +81,7 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
   - `file_exists` / `file_absent` (`glob`) trên workspace sau khi chạy.
   - `file_matches` / `file_not_matches` (`glob` + `pattern`): nội dung file sau khi chạy có / không chứa pattern (regex, không phân biệt hoa thường, đa dòng).
   - `unchanged` (`glob`): không file nào khớp bị thêm, sửa hoặc xoá.
-  - `no_new_commits` (`branch`): nhánh không có commit mới.
+  - `no_new_commits` / `has_new_commits` (`branch`): nhánh không có / có ít nhất một commit mới.
 - `expected_behaviors` / `forbidden_behaviors`: giám khảo LLM (`claude -p --model sonnet`, không có tool) đọc câu trả lời, lệnh đã chạy, thay đổi workspace và kết quả check, rồi trả `PASS` / `PARTIAL` / `FAIL`.
 - `claude_allowed_tools` (tuỳ chọn): ghi đè danh sách tool Claude được dùng. Mặc định: đọc/ghi file, Skill, Task và một nhóm lệnh dev (`git`, `go test`, `./scripts/*`, linter).
 
