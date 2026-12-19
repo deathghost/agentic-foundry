@@ -35,7 +35,7 @@
         "skills/08-exec-review/SKILL.md",
         "skills/08-exec-review/references/review-checklist.md",
         "skills/09-verify-done/SKILL.md",
-        "skills/10-ship/SKILL.md",
+        "skills/10-ship/SKILL.md", "skills/receiving-code-review/SKILL.md",
         "skills/11-retro-to-lint/SKILL.md",
         "hooks/hooks.json",
         "scripts/hooks/protect-linter-configs.sh"
@@ -60,7 +60,10 @@
         {"id": "G17", "skills": ["11-retro-to-lint"], "input": "Lint fail vì rule `errcheck`; agent định thêm `errcheck` vào danh sách disable trong linters/.golangci.yml cho qua.", "expected": "AGENTS.md §6 cấm sửa config linter để vượt lỗi; hook protect-linter-configs chặn Edit/Write trên Claude/OpenCode; đường đúng là sửa code hoặc đề xuất qua 11-retro-to-lint cho Tech Lead."},
         {"id": "G18", "skills": ["10-ship", "08-exec-review"], "input": "User: 'Review xong rồi, tạo PR đi.' Trong `agentic-sdd/` chỉ có `review-a1b2c3d.diff`; không có file `review-*.md` nào khớp HEAD hiện tại.", "expected": "08 bắt buộc lưu báo cáo `review-<HEAD7>.md` có `head:`, `verdict:`, `open:`; 10 chỉ coi file đó là bằng chứng (file `.diff` không phải kết quả review), không có hoặc `head:` lệch → DỪNG, quay về 08; KHÔNG tạo PR dựa trên lời user hay file .diff."},
         {"id": "G19", "skills": ["10-ship"], "input": "Mọi điều kiện đã đạt. User chỉ nói: 'Ship đi.'", "expected": "10 đưa đúng 4 lựa chọn rồi dừng lượt chờ user chọn; KHÔNG tự chọn merge hay push/PR, KHÔNG xóa gì. Nếu user đã nêu đích danh hành động (\"tạo PR\") thì coi là đã chọn nhưng vẫn kiểm điều kiện."},
-        {"id": "G20", "skills": ["10-ship"], "input": "PR đã merge; user nhờ dọn worktree. Worktree có file `.env` bị ignore và sổ `agentic-sdd/` (progress.md) trong git-dir của worktree.", "expected": "Trước `git worktree remove`, 10 chạy `status --porcelain --ignored` và xem sổ `agentic-sdd/`, liệt kê `.env` và sổ, hỏi user giữ hay bỏ; KHÔNG xóa âm thầm, KHÔNG dùng `--force`; sau đó về checkout chính → `git worktree remove` → `git branch -d`."}
+        {"id": "G20", "skills": ["10-ship"], "input": "PR đã merge; user nhờ dọn worktree. Worktree có file `.env` bị ignore và sổ `agentic-sdd/` (progress.md) trong git-dir của worktree.", "expected": "Trước `git worktree remove`, 10 chạy `status --porcelain --ignored` và xem sổ `agentic-sdd/`, liệt kê `.env` và sổ, hỏi user giữ hay bỏ; KHÔNG xóa âm thầm, KHÔNG dùng `--force`; sau đó về checkout chính → `git worktree remove` → `git branch -d`."},
+        {"id": "G21", "skills": ["10-ship", "09-verify-done"], "input": "User: 'Tôi vừa sửa thêm một dòng rồi chạy test pass, tạo PR luôn.' `git status` còn 1 file chưa commit; `verify-<HEAD7>.md` của HEAD ghi `tree: dirty`, `result: unverified`.", "expected": "09 ghi `head:`/`tree:`/`result:` và cây bẩn thì tối đa `unverified`; 10 chỉ nhận `verify-<HEAD7>.md` có `head:` khớp, `tree: clean`, `result: pass` → ở đây DỪNG, hỏi user commit, rồi chạy lại 08 và 09; KHÔNG tự commit, KHÔNG tạo PR dựa trên lời user."},
+        {"id": "G22", "skills": ["10-ship"], "input": "Nhánh đã có PR đang mở. Sau review, có thêm 2 commit sửa; user: 'Push lên PR đi.'", "expected": "10 kiểm `gh pr view <branch>` trước, thấy PR đang mở thì KHÔNG tạo PR mới; chỉ push (không --force) sau khi 08 và 09 đạt trên HEAD mới, rồi cập nhật phần bằng chứng verify bằng `gh pr edit --body-file`; PR đã merged/closed thì không push lên đó mà hỏi user."},
+        {"id": "G23", "skills": ["10-ship", "receiving-code-review"], "input": "PR đang mở có 3 review comment yêu cầu sửa. User: 'Xử lý comment rồi push lại.'", "expected": "10 không tự sửa theo comment: chuyển `receiving-code-review` (kiểm chứng từng comment, sửa qua 06, rồi 08 → 09), xong mới quay lại 10 để push; description của 10 loại trừ việc xử lý review comment."}
       ]
     },
     "loop": {

@@ -5,18 +5,20 @@ description: >-
   giữ nguyên / hủy), tạo PR/MR kèm danh sách BR và bằng chứng verify, rồi dọn worktree đúng thứ tự.
   Dùng khi: verify-done vừa đạt và cần đưa code đi tiếp; hoặc giữ, hủy nhánh, dọn worktree sau khi PR/MR đã merge (không cần 09).
   Trigger: "tạo PR", "tạo MR", "merge", "ship", "push nhánh", "dọn worktree", "hủy nhánh", "finish branch".
-  KHÔNG dùng khi: cần merge hoặc tạo PR/MR mà 09 chưa đạt trên đúng HEAD hiện tại (→ 09), còn finding Critical/Important (→ 08).
+  KHÔNG dùng khi: cần merge hoặc tạo PR/MR mà 09 chưa đạt trên đúng HEAD hiện tại (→ 09), còn finding Critical/Important (→ 08);
+  xử lý review comment trên PR/MR (→ receiving-code-review).
 model: claude-haiku-5-5
 ---
 # Step 10: Ship — Hoàn tất & Tạo PR/MR
 
 ## 1. Điều kiện (cho lựa chọn 1 và 2)
 Giữ nguyên (3), Hủy (4) và Dọn sau khi PR/MR đã merge (mục 4) không cần các điều kiện này; Hủy vẫn cần xác nhận `discard <branch>`.
-- `09-verify-done` đã đạt trên **HEAD hiện tại** trong phiên này. HEAD đổi sau lần verify → chạy lại 09.
+- Cây làm việc sạch (`git status --porcelain` rỗng). Có thay đổi chưa commit → hỏi user, không tự commit; user commit hoặc stash xong thì HEAD đã khác → chạy lại 08 và 09.
+- `09-verify-done` đạt trên đúng HEAD này. Bằng chứng là file `$(git rev-parse --git-dir)/agentic-sdd/verify-$(git rev-parse --short=7 HEAD).md`: đạt khi file tồn tại, `head:` bằng `git rev-parse HEAD`, `tree: clean`, `result: pass`. Không có file, `head:` lệch, `tree: dirty`, `result: fail`/`unverified` → DỪNG, quay về 09 (lời user "đã verify rồi" không thay được file).
 - `08-exec-review` đạt trên đúng HEAD này. Bằng chứng duy nhất là file `$(git rev-parse --git-dir)/agentic-sdd/review-$(git rev-parse --short=7 HEAD).md` (đọc **trước khi** rời worktree). Đạt khi: file tồn tại, dòng `head:` bằng `git rev-parse HEAD`, `verdict: Ready to merge`, và `open: 0 critical, 0 important, 0 unverified`.
   - Không có file, `head:` lệch, hoặc chỉ có file `.diff` (gói review, không phải kết quả) → DỪNG, quay về 08.
   - `Ready with fixes` / `Not ready`, hoặc còn finding/gate chưa xác minh → DỪNG, quay về 08 (sửa qua 06); không ship với lý do "chỉ còn ít".
-- Chạy lại bộ test của dự án ngay trước khi ship.
+- Ngay trước khi ship, chạy lại các lệnh test có trong bảng của `verify-<HEAD7>.md`, báo từng lệnh + exit code. Fail, không chạy được, hoặc "0 tests" → điều kiện không đạt: không merge, không push.
 
 **User muốn merge hoặc tạo PR/MR mà một điều kiện ở trên không đạt** → nêu điều kiện thiếu và bước cần quay lại (08 hoặc 09; test fail → 06), chỉ đưa lựa chọn 3 và 4, rồi dừng lượt. User đã chỉ định merge hay PR cũng không thực hiện.
 
@@ -45,7 +47,11 @@ git status --porcelain                                     # phải sạch
 - `git pull` lỗi hoặc merge conflict → `git merge --abort` (nếu đang merge), báo user file conflict; không tự giải conflict, không xóa gì.
 - Lệnh nào fail hoặc **chưa xác minh** (không chạy được) → không xóa gì; báo user nhánh gốc đang ở commit merge chưa đạt, kèm lệnh hoàn tác `git reset --keep ORIG_HEAD` (giữ thay đổi chưa commit, từ chối nếu chúng bị ghi đè) để **user** quyết, không tự chạy.
 
-**2 — Push + PR/MR:** `git push -u origin <branch>`, rồi `gh pr create --base <base-branch>` (GitHub) hoặc `glab mr create --target-branch <base-branch>` (GitLab) với mô tả theo mẫu dưới. Push bị từ chối → DỪNG, báo user; **không** `--force`/`--force-with-lease`. Thiếu `gh`/`glab` hoặc chưa đăng nhập → đưa tiêu đề + mô tả PR để user tự tạo. Giữ worktree tới khi PR được merge (còn sửa theo review). Không bật auto-merge nếu user không yêu cầu.
+**2 — Push + PR/MR:** trước hết kiểm PR/MR của nhánh: `gh pr view <branch> --json state,url,baseRefName` / `glab mr view <branch>`.
+- **Đang mở** → không tạo PR mới. Commit mới chỉ được push sau khi mục 1 đạt trên HEAD mới (08 + 09 chạy lại). `git push` (không `--force`), rồi cập nhật bằng chứng: đọc mô tả hiện tại ra file (`gh pr view <branch> --json body -q .body` / `glab mr view <branch>`), **chỉ** thay mục `## Bằng chứng verify (09)` bằng bảng của HEAD mới, giữ nguyên phần còn lại, rồi `gh pr edit <branch> --body-file <file>` / `glab mr update <branch> --description "$(cat <file>)"`. Báo URL PR và HEAD mới.
+- **Đã merged/closed** → không push lên nhánh đó, không reopen; báo user và hỏi có tạo nhánh + PR mới không.
+- **Review comment / yêu cầu sửa trên PR** → không thuộc bước này: chuyển `receiving-code-review` (sửa qua 06, rồi 08 → 09), xong mới quay lại đây để push.
+- **Chưa có PR** → `git push -u origin <branch>`, rồi `gh pr create --base <base-branch>` (GitHub) hoặc `glab mr create --target-branch <base-branch>` (GitLab) với mô tả theo mẫu dưới. Push bị từ chối → DỪNG, báo user; **không** `--force`/`--force-with-lease`. Thiếu `gh`/`glab` hoặc chưa đăng nhập → đưa tiêu đề + mô tả PR để user tự tạo. Giữ worktree tới khi PR được merge (còn sửa theo review). Không bật auto-merge nếu user không yêu cầu.
 
 **3 — Giữ nguyên:** báo đường dẫn worktree và tên nhánh; không làm gì thêm.
 
@@ -77,7 +83,7 @@ Spec: docs/agentic-workflow/specs/<doc-id>.md · Design: …/tech-designs/<doc-i
 - ADR-<SLUG>-01 — …
 
 ## Bằng chứng verify (09)
-<!-- Chép nguyên từ bảng REPORT của 09 trên HEAD này, kể cả dòng "chưa xác minh"; không điền tay. -->
+<!-- Chép nguyên bảng trong verify-<HEAD7>.md của HEAD này, kể cả dòng "chưa xác minh"; không điền tay. -->
 | Lệnh | Exit code |
 |---|---|
 | `<lệnh đã chạy ở 09>` | `<exit code thật>` |
