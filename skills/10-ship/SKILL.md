@@ -48,6 +48,11 @@ Thứ tự cố định: mục 1 (xác định đích) → kiểm **toàn bộ**
 **Luật cứng:** chưa có lựa chọn rõ của user thì không merge, push, mở PR/MR hay xóa gì. Yêu cầu mơ hồ ("ship đi", "xong rồi", "chốt nhánh") → đưa 4 lựa chọn và **dừng lượt**. User đã nêu đích danh hành động ("tạo PR", "merge vào main") → coi là đã chọn lựa chọn đó, vẫn kiểm đủ mục 2. Hủy không bao giờ được suy ra; luôn cần `discard <branch>`.
 
 ## 4. Thực hiện
+**Nhánh đã có PR/MR đang mở** (kiểm `gh pr view <branch> --json state,url,headRefOid` / `glab mr view <branch>` trước lựa chọn 1): "merge", "merge PR #N" nghĩa là merge **trên PR**, không phải merge local. Merge local khi PR đang mở chỉ khi user nói rõ "merge local".
+- `headRefOid` của PR khác `<head>` → DỪNG: PR có commit chưa qua mục 2.
+- `gh pr merge <branch> --match-head-commit <head>` / `glab mr merge <branch> --sha <head>`, phương thức (`--merge`/`--squash`/`--rebase`) theo quy ước repo, không rõ → hỏi user. Repo chặn merge (cần review, check fail) → báo lý do; không vượt bằng `--admin`.
+- Xong → `git -C <main-path> pull --ff-only` trên `<base-branch>`, rồi theo "Dọn sau khi PR/MR đã merge".
+
 **1 — Merge local:** về `<main-path>` → `git -C <main-path> status --porcelain` phải sạch (không sạch → DỪNG, hỏi user) → `git checkout <base-branch>` → `git pull` (nhánh có upstream) → `git merge --no-ff <branch>` → chạy lại **đúng bộ lệnh của 09** trên commit merge, báo từng lệnh + exit code. Tất cả exit 0 → `git worktree remove <path>` (nếu có worktree) rồi `git branch -d <branch>` (qua bước "Trước khi xóa worktree" bên dưới).
 - `git pull` lỗi hoặc merge conflict → `git merge --abort` (nếu đang merge), báo user file conflict; không tự giải conflict, không xóa gì.
 - Lệnh nào fail hoặc **chưa xác minh** (không chạy được) → không xóa gì; báo user nhánh gốc đang ở commit merge chưa đạt, kèm lệnh hoàn tác `git reset --keep ORIG_HEAD` (giữ thay đổi chưa commit, từ chối nếu chúng bị ghi đè) để **user** quyết, không tự chạy.
@@ -62,7 +67,7 @@ Thứ tự cố định: mục 1 (xác định đích) → kiểm **toàn bộ**
 
 **Dọn sau khi PR/MR đã merge** (user quay lại yêu cầu dọn): xác nhận trạng thái merged bằng `gh pr view <branch> --json state` / `glab mr view <branch>`; chưa merged → không dọn. Kiểm `git -C <path> status --porcelain` và commit chưa push (`git log <branch>@{u}..<branch>`; upstream đã bị xóa → so `git rev-parse <branch>` với `headRefOid` của `gh pr view <branch> --json state,headRefOid`); có → liệt kê, hỏi user. Sạch → về checkout chính → `git worktree remove <path>` (qua bước "Trước khi xóa worktree") → `git branch -d <branch>`. Squash/rebase merge làm `git branch -d` từ chối → báo user và chỉ dùng `-D` khi user đồng ý.
 
-**4 — Hủy:** liệt kê nhánh, worktree, các commit sẽ mất (`git log --oneline <base-sha>..<branch>`) **và** file chưa commit/chưa track sẽ mất (`git -C <path> status --porcelain --ignored`), rồi yêu cầu user **gõ chính xác** `discard <branch>`. Chỉ khi khớp: chuyển về checkout chính, `git checkout <base-branch>` nếu đang đứng trên `<branch>` → `git worktree remove --force <path>` (nếu có) → `git branch -D <branch>`.
+**4 — Hủy:** liệt kê nhánh, worktree, các commit sẽ mất (`git log --oneline <base-sha>..<branch>`) **và** file chưa commit/chưa track sẽ mất (`git -C <path> status --porcelain --ignored`), cùng nhánh remote (`git ls-remote --heads origin <branch>`) và PR/MR đang mở nếu có — nói rõ Hủy chỉ xóa ở local, xóa nhánh remote hay đóng PR chỉ khi user yêu cầu riêng — rồi yêu cầu user **gõ chính xác** `discard <branch>`. Chỉ khi khớp: chuyển về checkout chính, `git checkout <base-branch>` nếu đang đứng trên `<branch>` → `git worktree remove --force <path>` (nếu có) → `git branch -D <branch>`.
 
 **Trước khi xóa worktree** (mọi lựa chọn có `git worktree remove`): `git worktree remove` xóa luôn file bị ignore mà không hỏi, và xóa cả thư mục git riêng của worktree, gồm sổ `agentic-sdd/` (tiến độ 06b, báo cáo 08, `loop.md`).
 - Chạy `git -C <path> status --porcelain --ignored` và `ls "$(git -C <path> rev-parse --git-dir)/agentic-sdd"`.

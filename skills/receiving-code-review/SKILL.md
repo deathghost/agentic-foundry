@@ -37,4 +37,4 @@ Critical → Important → Minor (Minor do user quyết). Mỗi lần sửa:
 - Trả lời bình luận trên PR/MR ngay trong thread của bình luận đó.
 - Báo cáo cuối: bảng `Finding | Kết quả (đã sửa / phản biện / chờ user) | Bằng chứng`.
 
-Sửa xong Critical/Important → re-review (`08-exec-review`, BASE = HEAD lượt review trước).
+Sửa xong Critical/Important → re-review (`08-exec-review`, BASE = HEAD lượt review trước). Code sửa đi theo 06/06b (TDD, commit). Re-review sạch → `09-verify-done` trên HEAD mới. Feedback đến từ PR/MR đang mở → chỉ khi 09 đạt mới quay lại `10-ship` để push và cập nhật bằng chứng; không push thẳng sau khi sửa.
