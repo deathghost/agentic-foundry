@@ -18,7 +18,7 @@
     [switch]$WithUserSettings,
     # Chỉ chấm check tất định, không gọi giám khảo LLM
     [switch]$NoJudge,
-    [string]$JudgeModel = "haiku",
+    [string]$JudgeModel = "sonnet",
     # Xoá workspace tạm sau khi chạy
     [switch]$Cleanup,
     # agy: tự duyệt MỌI lệnh (--dangerously-skip-permissions). Lệnh chạy trên máy thật, chỉ bật khi chấp nhận rủi ro
