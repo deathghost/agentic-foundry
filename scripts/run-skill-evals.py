@@ -665,7 +665,7 @@ def parse_args(argv: list[str]):
     p.add_argument("--claude-tier-model", action="store_true", help="truyền --model theo tier cho Claude")
     p.add_argument("--with-user-settings", action="store_true", help="Claude nạp cả settings/plugin cấp user")
     p.add_argument("--no-judge", action="store_true", help="chỉ chấm check tất định, không gọi giám khảo LLM")
-    p.add_argument("--judge-model", default="haiku")
+    p.add_argument("--judge-model", default="sonnet")
     p.add_argument("--cleanup", action="store_true", help="xoá workspace tạm sau khi chạy xong")
     p.add_argument("--workspace-root", default=os.environ.get("AGENTIC_EVAL_WORKDIR"),
                    help="thư mục gốc chứa workspace eval (mặc định <TEMP>/agentic-foundry-evals; "

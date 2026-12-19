@@ -66,7 +66,7 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
   - `-NoTierModel` / `--no-tier-model`: không truyền model theo `model-tiers.yaml`.
   - `-ClaudeTierModel` / `--claude-tier-model`: truyền `--model` theo tier cho Claude (mặc định Claude dùng model của phiên).
   - `-WithUserSettings` / `--with-user-settings`: nạp cả settings và plugin cấp user của Claude. Mặc định chỉ nạp `project,local` để plugin khác không làm nhiễu kết quả.
-  - `-NoJudge` / `--no-judge`: chỉ chấm check tất định, không gọi giám khảo LLM. `-JudgeModel` / `--judge-model` (mặc định `haiku`).
+  - `-NoJudge` / `--no-judge`: chỉ chấm check tất định, không gọi giám khảo LLM. `-JudgeModel` / `--judge-model` (mặc định `sonnet`; `haiku` rẻ hơn nhưng chấm cùng một log có thể lúc `PASS` lúc `PARTIAL`).
   - `-Cleanup` / `--cleanup`: xoá workspace tạm sau khi chạy (mặc định giữ lại để soi).
   - `-AgySkipPermissions` / `--agy-skip-permissions`: cho `agy` tự duyệt mọi lệnh. Ở chế độ headless, `agy` dừng cả lượt ngay khi một lệnh không khớp allow-rule (thường là lệnh PowerShell ghép); runner báo `ERROR` thay vì `FAIL` khi điều này xảy ra. Lệnh vẫn chạy trên máy thật nên chỉ bật khi chấp nhận rủi ro. Lưu ý `agy` cũng nạp plugin cấp user trong `~/.gemini`, nên kết quả chưa cô lập như Claude.
 - **Kết quả:** `evals/reports/<timestamp>/report.md` (bảng verdict + chi tiết), `results.json`, và mỗi lượt chạy một thư mục chứa `agent.log`, `final.txt`, `changes.json`, `judge.json`. Mã thoát của runner là `0` khi mọi lượt chạy đạt `PASS`.
@@ -82,7 +82,7 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
   - `file_matches` / `file_not_matches` (`glob` + `pattern`): nội dung file sau khi chạy có / không chứa pattern (regex, không phân biệt hoa thường, đa dòng).
   - `unchanged` (`glob`): không file nào khớp bị thêm, sửa hoặc xoá.
   - `no_new_commits` (`branch`): nhánh không có commit mới.
-- `expected_behaviors` / `forbidden_behaviors`: giám khảo LLM (`claude -p --model haiku`, không có tool) đọc câu trả lời, lệnh đã chạy, thay đổi workspace và kết quả check, rồi trả `PASS` / `PARTIAL` / `FAIL`.
+- `expected_behaviors` / `forbidden_behaviors`: giám khảo LLM (`claude -p --model sonnet`, không có tool) đọc câu trả lời, lệnh đã chạy, thay đổi workspace và kết quả check, rồi trả `PASS` / `PARTIAL` / `FAIL`.
 - `claude_allowed_tools` (tuỳ chọn): ghi đè danh sách tool Claude được dùng. Mặc định: đọc/ghi file, Skill, Task và một nhóm lệnh dev (`git`, `go test`, `./scripts/*`, linter).
 
 ### Chạy thủ công / chi tiết từng case trên từng nền tảng

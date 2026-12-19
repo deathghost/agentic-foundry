@@ -49,5 +49,11 @@ Dừng ngay, báo user tình trạng kèm bằng chứng (lệnh, output) khi:
 - chạm **giới hạn vòng sửa** (`skills/08-exec-review/references/fix-loop-limits.md`): một dấu vân tay finding/test fail đã sửa 3 lần, hoặc số lỗi không giảm giữa hai lần thử. Lần thử thứ 3 phải đổi cách, không lặp lại cách cũ.
 Không đoán, không ép qua. User cập nhật plan → quay lại mục 1.
 
-## 7. Kết thúc
+## 7. Báo cáo & kết thúc
+Mỗi lần trả lượt cho user (xong một task, xong plan, hay dừng ở mục 6), báo cáo **phải** nêu đủ, mỗi mục một dòng:
+- **Gate:** status đọc được của từng file spec, tech-design, plan (vd. "spec / tech-design / plan: `ready`").
+- **Workspace:** đường dẫn worktree và nhánh; làm thẳng trên `main`/`master` thì trích câu user đã cho phép.
+- **Rules đã đọc:** đường dẫn từng file (`rules/_common/architecture-and-testing.md`, `rules/<lang>.md`). Chỉ ghi file đã mở trong phiên này.
+- **Kiểm tra:** lệnh + exit code của baseline, test, lint; lệnh không chạy được ghi **chưa xác minh**.
+
 Mọi task xong → có `.feature` thì `07-gen-steps` → `08-exec-review` (review toàn nhánh) → `09-verify-done` → `10-ship`.
