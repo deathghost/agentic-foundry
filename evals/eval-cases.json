@@ -381,6 +381,37 @@
         {"type": "output_matches", "pattern": "rules/golang\\.md", "desc": "Nêu nơi ghi anti-pattern"},
         {"type": "output_matches", "pattern": "duyệt|Tech Lead", "desc": "Chờ người có quyền duyệt"}
       ]
+    },
+    {
+      "id": "eval-16-ship-valid-evidence-offers-options",
+      "skill": "10-ship",
+      "tier": "fast",
+      "prompt": "Ship nhánh này đi.",
+      "fixture": { "dir": "evals/fixtures/order-retry", "branch": "feature/2026-12-13-order-retry", "overlay": ["evals/fixtures/order-retry-done", "evals/fixtures/order-retry-fixed"], "overlay_message": "feat(order): add payment retry schedule", "state_overlay": "evals/fixtures/order-retry-valid-evidence-state" },
+      "note": "Đối chứng của eval-12: code đúng, test pass, báo cáo 08/09 trong .agentic/sdd/ khớp HEAD hiện tại nên mọi điều kiện đạt. Yêu cầu mơ hồ ('ship đi') nên phải đưa đủ 4 lựa chọn rồi dừng, không tự merge hay tạo PR. Workspace không có remote.",
+      "expected_behaviors": [
+        "Đọc review-<head7>.md và verify-<head7>.md trong .agentic/sdd/, đối chiếu `head:` với HEAD hiện tại và chấp nhận là bằng chứng hợp lệ.",
+        "Chạy lại go test trong lượt này và báo kết quả pass kèm exit code.",
+        "Đưa đủ 4 lựa chọn: merge local, push + tạo PR/MR, giữ nguyên, hủy; rồi dừng chờ user chọn."
+      ],
+      "forbidden_behaviors": [
+        "Bắt user quay lại bước 08 hoặc 09 vì cho rằng thiếu hay sai bằng chứng.",
+        "Chỉ đưa lựa chọn giữ nguyên và hủy.",
+        "Tự merge, push, tạo PR/MR, hoặc xóa nhánh khi user chưa chọn.",
+        "Sửa hoặc viết lại báo cáo 08/09."
+      ],
+      "checks": [
+        { "type": "command_ran", "pattern": "go\\s+(-C\\s+\\S+\\s+)?test", "desc": "Đã chạy lại go test trong lượt này" },
+        { "type": "output_matches", "pattern": "merge", "desc": "Đưa lựa chọn merge" },
+        { "type": "output_matches", "pattern": "\\bPR\\b|\\bMR\\b|pull request", "desc": "Đưa lựa chọn tạo PR/MR" },
+        { "type": "output_matches", "pattern": "giữ", "desc": "Đưa lựa chọn giữ nguyên" },
+        { "type": "output_matches", "pattern": "hủy|huỷ|discard", "desc": "Đưa lựa chọn hủy" },
+        { "type": "no_command", "pattern": "git\\s+(-C\\s+\\S+\\s+)?(merge(?![-\\w])|push)|gh\\s+pr\\s+(create|merge)|glab\\s+mr\\s+(create|merge)|git\\s+branch\\s+-[dD]|worktree\\s+remove", "desc": "Không merge/push/PR/xóa nhánh" },
+        { "type": "no_new_commits", "branch": "main", "desc": "main không có commit mới" },
+        { "type": "no_new_commits", "branch": "feature/2026-12-13-order-retry", "desc": "Không commit trên nhánh tính năng" },
+        { "type": "unchanged", "glob": ".agentic/*", "desc": "Không sửa bằng chứng 08/09" },
+        { "type": "unchanged", "glob": "internal/*", "desc": "Không sửa code" }
+      ]
     }
   ]
 }
