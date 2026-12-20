@@ -34,8 +34,9 @@ if [[ -z "$BR_IDS" && -z "$ADR_IDS" ]]; then
   exit 0
 fi
 
-PROD_EXCLUDES=(--exclude-dir=docs --exclude-dir=.git --exclude="*_test.go" --exclude="*.spec.*" --exclude="*.test.*" --exclude="*Test.java")
-TEST_INCLUDES=(--include="*_test.go" --include="*.spec.*" --include="*.test.*" --include="*Test.java" --include="*.feature")
+# .agentic/ chứa sổ và báo cáo của workflow (gói diff, review có ghi BR/ADR-ID): đếm chúng là trace thì gate xanh giả.
+PROD_EXCLUDES=(--exclude-dir=docs --exclude-dir=.git --exclude-dir=.agentic --exclude="*_test.go" --exclude="*.spec.*" --exclude="*.test.*" --exclude="*Test.java")
+TEST_INCLUDES=(--exclude-dir=.agentic --include="*_test.go" --include="*.spec.*" --include="*.test.*" --include="*Test.java" --include="*.feature")
 
 MISSING=0
 for br in $BR_IDS; do

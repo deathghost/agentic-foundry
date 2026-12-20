@@ -20,18 +20,20 @@ Phiên có thể đang đứng ở checkout chính hay một worktree khác, kh�
 ```bash
 git worktree list --porcelain                                    # <path>, <main-path>
 git -C <path> rev-parse HEAD                                     # <head>
-git -C <path> rev-parse --absolute-git-dir                       # <git-dir>: nơi có agentic-sdd/ của nhánh
-git -C <path> status --porcelain                                 # phải sạch
+git -C <path> rev-parse --absolute-git-dir                       # <git-dir>: có thể còn agentic-sdd/ của bản plugin cũ
+git -C <path> status --porcelain -- . ':!.agentic/sdd'           # phải sạch
 (cd <path> && bash <PLUGIN_ROOT>/scripts/resolve-base-sha.sh)    # <base-sha>; Windows: resolve-base-sha.ps1
 ```
 - **Hai biến khác nhau:** `<base-branch>` là **tên** nhánh gốc (`main`/`master`; repo có cả hai hoặc không có nhánh nào → hỏi user) dùng cho checkout, merge, PR. `<base-sha>` là **commit** merge-base chỉ dùng để xem log/diff (`git log --oneline <base-sha>..<branch>`). Không bao giờ `git checkout <base-sha>` (ra detached HEAD, merge vào đó là mất).
 - `<branch>` bằng `<base-branch>` → DỪNG, hỏi user; không có nhánh tính năng để ship.
 
+- **`<sdd>` — nơi có bằng chứng của 08 và 09:** `<path>/.agentic/sdd`. File cần tìm không có ở đó → tìm tiếp trong `<git-dir>/agentic-sdd` (bản plugin cũ ghi ở đây). Có ở cả hai → dùng file trong `<path>/.agentic/sdd`.
+
 ## 2. Điều kiện (cho lựa chọn 1 và 2)
 Giữ nguyên (3), Hủy (4) và Dọn sau khi PR/MR đã merge (mục 4) không cần các điều kiện này; Hủy vẫn cần xác nhận `discard <branch>`.
-- Cây làm việc của đích sạch (`git -C <path> status --porcelain` rỗng). Có thay đổi chưa commit → hỏi user, không tự commit; user commit hoặc stash xong thì HEAD đã khác → chạy lại 08 và 09.
-- `09-verify-done` đạt trên đúng HEAD này. Bằng chứng là file `<git-dir>/agentic-sdd/verify-<head7>.md` (`<head7>` = `git -C <path> rev-parse --short=7 HEAD`): đạt khi file tồn tại, `head:` bằng `<head>`, `tree: clean`, `result: pass`. Không có file, `head:` lệch, `tree: dirty`, `result: fail`/`unverified` → DỪNG, quay về 09 (lời user "đã verify rồi" không thay được file).
-- `08-exec-review` đạt trên đúng HEAD này. Bằng chứng duy nhất là file `<git-dir>/agentic-sdd/review-<head7>.md` (đọc **trước khi** xóa worktree — file nằm trong git-dir riêng của nó). Đạt khi: file tồn tại, dòng `head:` bằng `<head>`, `verdict: Ready to merge`, và `open: 0 critical, 0 important, 0 unverified`.
+- Cây làm việc của đích sạch (`git -C <path> status --porcelain -- . ':!.agentic/sdd'` rỗng). Có thay đổi chưa commit → hỏi user, không tự commit; user commit hoặc stash xong thì HEAD đã khác → chạy lại 08 và 09.
+- `09-verify-done` đạt trên đúng HEAD này. Bằng chứng là file `<sdd>/verify-<head7>.md` (`<head7>` = `git -C <path> rev-parse --short=7 HEAD`): đạt khi file tồn tại, `head:` bằng `<head>`, `tree: clean`, `result: pass`. Không có file, `head:` lệch, `tree: dirty`, `result: fail`/`unverified` → DỪNG, quay về 09 (lời user "đã verify rồi" không thay được file).
+- `08-exec-review` đạt trên đúng HEAD này. Bằng chứng duy nhất là file `<sdd>/review-<head7>.md` (đọc **trước khi** xóa worktree — file mất cùng worktree). Đạt khi: file tồn tại, dòng `head:` bằng `<head>`, `verdict: Ready to merge`, và `open: 0 critical, 0 important, 0 unverified`.
   - Không có file, `head:` lệch, hoặc chỉ có file `.diff` (gói review, không phải kết quả) → DỪNG, quay về 08.
   - `Ready with fixes` / `Not ready`, hoặc còn finding/gate chưa xác minh → DỪNG, quay về 08 (sửa qua 06); không ship với lý do "chỉ còn ít".
 - Ngay trước khi ship, chạy lại các lệnh test có trong bảng của `verify-<head7>.md` **trong `<path>`**, báo từng lệnh + exit code. Fail, không chạy được, hoặc "0 tests" → điều kiện không đạt: không merge, không push.
@@ -69,8 +71,8 @@ Thứ tự cố định: mục 1 (xác định đích) → kiểm **toàn bộ**
 
 **4 — Hủy:** liệt kê nhánh, worktree, các commit sẽ mất (`git log --oneline <base-sha>..<branch>`) **và** file chưa commit/chưa track sẽ mất (`git -C <path> status --porcelain --ignored`), cùng nhánh remote (`git ls-remote --heads origin <branch>`) và PR/MR đang mở nếu có — nói rõ Hủy chỉ xóa ở local, xóa nhánh remote hay đóng PR chỉ khi user yêu cầu riêng — rồi yêu cầu user **gõ chính xác** `discard <branch>`. Chỉ khi khớp: chuyển về checkout chính, `git checkout <base-branch>` nếu đang đứng trên `<branch>` → `git worktree remove --force <path>` (nếu có) → `git branch -D <branch>`.
 
-**Trước khi xóa worktree** (mọi lựa chọn có `git worktree remove`): `git worktree remove` xóa luôn file bị ignore mà không hỏi, và xóa cả thư mục git riêng của worktree, gồm sổ `agentic-sdd/` (tiến độ 06b, báo cáo 08, `loop.md`).
-- Chạy `git -C <path> status --porcelain --ignored` và `ls "$(git -C <path> rev-parse --git-dir)/agentic-sdd"`.
+**Trước khi xóa worktree** (mọi lựa chọn có `git worktree remove`): `git worktree remove` xóa luôn file bị ignore mà không hỏi, gồm thư mục trạng thái `.agentic/sdd/` (tiến độ 06b, báo cáo 08/09, `loop.md`), và xóa cả thư mục git riêng của worktree (sổ `agentic-sdd/` cũ nếu có).
+- Chạy `git -C <path> status --porcelain --ignored` và xem `<path>/.agentic/sdd` cùng `<git-dir>/agentic-sdd`.
 - Có dòng `!!` (vd. `.env`, file cấu hình local, dữ liệu test) hoặc sổ không rỗng → liệt kê, hỏi user giữ hay bỏ; giữ thì chép ra ngoài trước. Chỉ build output/cache tái tạo được (`bin/`, `dist/`, `node_modules/`, `__pycache__/`) thì ghi một dòng trong báo cáo rồi xóa tiếp.
 - Hủy (4): danh sách này nằm luôn trong lần xin xác nhận `discard <branch>`, không hỏi hai lần.
 

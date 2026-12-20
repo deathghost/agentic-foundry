@@ -40,7 +40,8 @@ if ($brIds.Count -eq 0 -and $adrIds.Count -eq 0) {
 }
 
 $testInclude = @("*_test.go", "*.spec.*", "*.test.*", "*Test.java", "*.feature")
-$prodExcludeDirs = @("docs", ".git", "node_modules", "vendor", "target", "build", "dist", "agentic-foundry")
+# .agentic/ chứa sổ và báo cáo của workflow (gói diff, review có ghi BR/ADR-ID): đếm chúng là trace thì gate xanh giả.
+$prodExcludeDirs = @("docs", ".git", ".agentic", "node_modules", "vendor", "target", "build", "dist", "agentic-foundry")
 $prodExcludeFiles = @("*_test.go", "*.spec.*", "*.test.*", "*Test.java")
 
 # So thư mục loại trừ trên đường dẫn TƯƠNG ĐỐI so với thư mục hiện tại: nếu dùng đường dẫn tuyệt đối,

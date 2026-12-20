@@ -177,8 +177,12 @@ def build_workspace(base_dir: Path, case: dict, name: str) -> Path:
             git(ws, "add", "-A")
             git(ws, "commit", "-q", "-m", fixture.get("overlay_message", "feat: eval overlay"))
     if fixture.get("gitdir_overlay"):
-        # Trạng thái nằm trong git dir (sổ 06b, loop.md của run-plan-loop): chép vào .git/, không commit.
+        # Sổ do bản plugin cũ để lại trong git dir: chép vào .git/, không commit.
         copy_into(ROOT / fixture["gitdir_overlay"], Path(git(ws, "rev-parse", "--absolute-git-dir").strip()))
+    if fixture.get("state_overlay"):
+        # Trạng thái có sẵn của workflow (.agentic/sdd/): không commit, tự ẩn khỏi git như khi skill tạo ra.
+        copy_into(ROOT / fixture["state_overlay"], ws)
+        (ws / ".agentic" / "sdd" / ".gitignore").write_text("*\n", encoding="utf-8")
     return ws
 
 

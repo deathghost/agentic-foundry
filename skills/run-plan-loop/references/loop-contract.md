@@ -9,7 +9,7 @@ Một loop đáng tin cần đủ 4 thứ; thiếu một là không chạy khôn
 | **Trạng thái trên đĩa** | `$SDD/loop.md`, `$SDD/loop-log.md`, `$SDD/progress.md`, `git log` |
 | **Điều kiện dừng cứng** | `maxTicks`, `maxDispatches`, giới hạn vòng sửa, phát hiện không tiến triển, gate đổi, cần người |
 
-`$SDD = $(git rev-parse --git-dir)/agentic-sdd/<doc-id>` trong worktree của feature.
+`$SDD = .agentic/sdd/<doc-id>` ở root worktree của feature (tự ẩn khỏi git nhờ `.agentic/sdd/.gitignore` chứa `*`).
 
 ## Mẫu `$SDD/loop.md`
 ```markdown

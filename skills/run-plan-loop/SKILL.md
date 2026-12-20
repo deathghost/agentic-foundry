@@ -19,7 +19,8 @@ Skill này là **thân vòng lặp**: mỗi lần gọi chạy đúng một nh�
 ## 1. Định vị (mỗi nhịp)
 1. `<doc-id>` từ tham số. Tìm worktree của nhánh `feature/<doc-id>`: `git worktree list --porcelain`. Không có worktree nhưng nhánh hiện tại là `feature/<doc-id>` → dùng checkout hiện tại.
 2. Chưa có nhánh nào: chỉ nhịp đầu tiên (chưa có `loop.md`) được tạo worktree theo `06-exec-plan` §2. Các nhịp sau → DỪNG (`gate: mất worktree`).
-3. Chuyển vào worktree. `SDD="$(git rev-parse --git-dir)/agentic-sdd/<doc-id>"`. Sandbox chặn ghi `.git` → ghi vào `.agentic/sdd/<doc-id>`, nhưng **đọc trạng thái ở cả hai nơi** (git dir trước) và coi là một; nhắc user thêm `.agentic/` vào `.gitignore` nếu chưa có.
+3. Chuyển vào worktree. `SDD=.agentic/sdd/<doc-id>` ở root worktree. Chưa có `.agentic/sdd/.gitignore` → tạo trước, nội dung một dòng `*`: thư mục tự ẩn khỏi git, không bị commit và không làm bẩn cây. Không ghi vào `.git/` (Claude Code và sandbox của Codex chặn).
+4. Còn trạng thái cũ ở `$(git rev-parse --git-dir)/agentic-sdd/<doc-id>/` mà `$SDD` chưa có `loop.md` → chép `loop.md`, `loop-log.md`, `progress.md` sang `$SDD` rồi mới chạy tiếp, để giữ bộ đếm và giới hạn; không coi là nhịp đầu. `loop.lock` cũ còn hạn thì vẫn tính là đang khóa.
 
 ## 2. Khóa
 `$SDD/loop.lock` tồn tại và mới hơn 2 giờ → in "nhịp khác đang chạy" và thoát, không làm gì. Cũ hơn → ghi chú vào log rồi chiếm khóa. Ghi thời điểm vào `loop.lock`; xóa khóa ở cuối nhịp, kể cả khi dừng.

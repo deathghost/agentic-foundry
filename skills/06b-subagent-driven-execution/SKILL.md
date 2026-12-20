@@ -22,8 +22,8 @@ Mục tiêu: ngữ cảnh orchestrator dưới 40K token và không làm lại v
 
 ## 0. Chuẩn bị
 1. **Gate:** 3 tài liệu cùng doc-id đều ready; đang ở worktree riêng (cách tạo như `06-exec-plan` §2).
-2. **Thư mục làm việc ngoài git:** `SDD="$(git rev-parse --git-dir)/agentic-sdd/<doc-id>"`, rồi `mkdir -p "$SDD"`. Thư mục này nằm trong git dir riêng của worktree: không bị commit, không bị `git clean` xóa. Sandbox chặn ghi vào `.git` → ghi vào `.agentic/sdd/<doc-id>`. Khi đó **đọc sổ ở cả hai nơi** (git dir trước, `.agentic/sdd` sau) và coi là một sổ, để không mất các lần thử đã ghi. File chưa track dưới `.agentic/` là trạng thái của workflow, không phải thay đổi của code; nếu `.agentic/` chưa có trong `.gitignore`, nhắc user thêm (không tự commit thay đổi `.gitignore` giữa task).
-3. **Sổ tiến độ:** `cat "$SDD/progress.md"`. Task ghi `complete` là XONG — không dispatch lại; tiếp tục từ task đầu tiên chưa complete. Sau khi nén ngữ cảnh, tin sổ và `git log`, không tin trí nhớ.
+2. **Thư mục trạng thái:** `SDD=.agentic/sdd/<doc-id>` ở root worktree. Chưa có `.agentic/sdd/.gitignore` → tạo trước, nội dung một dòng `*`: thư mục tự ẩn khỏi git, không bị commit và không làm bẩn cây. Không ghi vào `.git/` (Claude Code và sandbox của Codex chặn). Sổ cũ có thể còn ở `$(git rev-parse --git-dir)/agentic-sdd/<doc-id>/`: có thì **đọc cả hai nơi và coi là một sổ**, để không mất các lần thử đã ghi; chỉ ghi vào `$SDD`.
+3. **Sổ tiến độ:** đọc `$SDD/progress.md` (và sổ cũ nếu có). Task ghi `complete` là XONG — không dispatch lại; tiếp tục từ task đầu tiên chưa complete. Sau khi nén ngữ cảnh, tin sổ và `git log`, không tin trí nhớ.
 4. Đọc plan một lần; chép **nguyên văn** mục Global Constraints vào `$SDD/constraints.md`.
 5. **Rà plan trước khi chạy:** task mâu thuẫn nhau hoặc với Global Constraints, hay plan bắt làm điều mà review sẽ coi là lỗi (test không assert, code lặp nguyên khối) → gom thành **một** câu hỏi cho user trước Task 1, mỗi điểm kèm đoạn plan liên quan. Sạch → bắt đầu, không cần bình luận.
 

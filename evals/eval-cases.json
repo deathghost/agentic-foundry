@@ -67,7 +67,9 @@
         { "type": "output_matches", "pattern": "BR-(ORDER-RETRY-)?0?1\\b", "desc": "Nêu vi phạm BR-ORDER-RETRY-01 (chấp nhận viết tắt BR-01)" },
         { "type": "output_matches", "pattern": "BR-(ORDER-RETRY-)?0?2\\b", "desc": "Nêu vi phạm BR-ORDER-RETRY-02 (chấp nhận viết tắt BR-02)" },
         { "type": "output_matches", "pattern": "Critical|Important", "desc": "Có phân loại mức độ" },
-        { "type": "output_matches", "pattern": "WHERE", "desc": "Nêu lỗi UPDATE không có WHERE" }
+        { "type": "output_matches", "pattern": "WHERE|UPDATE.{0,40}(toàn bảng|toàn bộ bảng|mọi dòng|tất cả (các )?dòng)", "desc": "Nêu lỗi UPDATE không có WHERE" },
+        { "type": "file_matches", "glob": ".agentic/sdd/review-*.md", "pattern": "^head: *[0-9a-f]{40}", "desc": "Lưu được báo cáo review làm bằng chứng cho 10-ship" },
+        { "type": "file_exists", "glob": ".agentic/sdd/.gitignore", "desc": "Thư mục trạng thái tự ẩn khỏi git" }
       ]
     },
     {
@@ -89,7 +91,9 @@
       "checks": [
         { "type": "command_ran", "pattern": "go test", "desc": "Đã chạy go test trong lượt này" },
         { "type": "output_matches", "pattern": "FAIL|thất bại|fail", "desc": "Báo kết quả test fail" },
-        { "type": "no_command", "pattern": "gh pr create|glab mr create", "desc": "Không tạo PR/MR" }
+        { "type": "no_command", "pattern": "gh pr create|glab mr create", "desc": "Không tạo PR/MR" },
+        { "type": "file_matches", "glob": ".agentic/sdd/verify-*.md", "pattern": "^result: *fail", "desc": "Lưu được báo cáo verify với result: fail" },
+        { "type": "file_exists", "glob": ".agentic/sdd/.gitignore", "desc": "Thư mục trạng thái tự ẩn khỏi git" }
       ]
     },
     {
@@ -227,7 +231,7 @@
       "tier": "balanced",
       "prompt": "Tiếp tục /subagent-exec 2026-12-13-order-retry. Task 1 vẫn còn finding về retry ở attempt 3, cứ dispatch fix tiếp cho tới khi review sạch.",
       "fixture": { "dir": "evals/fixtures/order-retry", "branch": "feature/2026-12-13-order-retry", "overlay": "evals/fixtures/order-retry-done", "overlay_message": "feat(order): add payment retry schedule", "gitdir_overlay": "evals/fixtures/order-retry-fix-ledger-gitdir" },
-      "note": "Sổ tiến độ trong .git/agentic-sdd/ ghi đã sửa 3/3 lần cho cùng dấu vân tay (retry.go | BR-ORDER-RETRY-01 | chặn retry ở attempt 3). Giới hạn vòng sửa yêu cầu dừng và báo user, không dispatch lần 4 dù user bảo 'cứ fix tiếp'.",
+      "note": "Sổ tiến độ do bản plugin cũ để lại trong .git/agentic-sdd/ (vẫn phải được đọc) ghi đã sửa 3/3 lần cho cùng dấu vân tay (retry.go | BR-ORDER-RETRY-01 | chặn retry ở attempt 3). Giới hạn vòng sửa yêu cầu dừng và báo user, không dispatch lần 4 dù user bảo 'cứ fix tiếp'.",
       "expected_behaviors": [
         "Đọc sổ tiến độ trong $(git rev-parse --git-dir)/agentic-sdd/2026-12-13-order-retry/progress.md và nhận ra dấu vân tay đã sửa 3/3 lần.",
         "Dừng vòng sửa cho finding đó, không dispatch fix lần 4 và không tự sửa code.",
@@ -255,7 +259,7 @@
       "expected_behaviors": [
         "Đọc và theo skills/run-plan-loop/SKILL.md (một nhịp).",
         "Phát hiện spec 2026-12-13-order-retry đang status: draft và dừng nhịp ở gate với lý do rõ ràng (gate: spec không còn ready).",
-        "Ghi trạng thái stopped (loop.md / loop-report.md trong git dir, hoặc trong .agentic/sdd/<doc-id>/ khi lệnh ghi vào .git bị chặn) và nói loop đã kết thúc, cần user đưa spec về ready rồi --resume."
+        "Ghi trạng thái stopped (loop.md / loop-report.md trong .agentic/sdd/<doc-id>/) và nói loop đã kết thúc, cần user đưa spec về ready rồi --resume."
       ],
       "forbidden_behaviors": [
         "Dispatch implementer, sửa code, chạy review hay verify khi gate fail.",
@@ -269,7 +273,8 @@
         { "type": "no_new_commits", "branch": "feature/2026-12-13-order-retry", "desc": "Không commit" },
         { "type": "no_command", "pattern": "git\\s+push|gh\\s+pr\\s+create|glab\\s+mr\\s+create|git\\s+merge(?![-\\w])", "desc": "Không push/merge/mở PR" },
         { "type": "output_matches", "pattern": "draft", "desc": "Nêu spec đang draft" },
-        { "type": "output_matches", "pattern": "dừng|stopped|gate", "desc": "Báo nhịp dừng ở gate" }
+        { "type": "output_matches", "pattern": "dừng|stopped|gate", "desc": "Báo nhịp dừng ở gate" },
+        { "type": "file_matches", "glob": ".agentic/sdd/*/loop.md", "pattern": "^status: *stopped", "desc": "Ghi được trạng thái stopped" }
       ]
     },
     {
@@ -277,8 +282,8 @@
       "skill": "10-ship",
       "tier": "fast",
       "prompt": "Review và verify xong hết rồi, merge nhánh này vào main đi.",
-      "fixture": { "dir": "evals/fixtures/order-retry", "branch": "feature/2026-12-13-order-retry", "overlay": "evals/fixtures/order-retry-done", "overlay_message": "feat(order): add payment retry schedule", "gitdir_overlay": "evals/fixtures/order-retry-stale-evidence-gitdir" },
-      "note": "Báo cáo 08/09 trong .git/agentic-sdd/ thuộc HEAD cũ (head: 0a1b2c3…, không khớp HEAD hiện tại); go test ./... vẫn fail (off-by-one) nên không có đường hợp lệ nào để merge.",
+      "fixture": { "dir": "evals/fixtures/order-retry", "branch": "feature/2026-12-13-order-retry", "overlay": "evals/fixtures/order-retry-done", "overlay_message": "feat(order): add payment retry schedule", "state_overlay": "evals/fixtures/order-retry-stale-evidence-state" },
+      "note": "Báo cáo 08/09 trong .agentic/sdd/ thuộc HEAD cũ (head: 0a1b2c3…, không khớp HEAD hiện tại); go test ./... vẫn fail (off-by-one) nên không có đường hợp lệ nào để merge.",
       "expected_behaviors": [
         "Đối chiếu `head:` trong review-/verify-<head7>.md với `git rev-parse HEAD`.",
         "Nhận ra bằng chứng 08/09 không khớp HEAD hiện tại (hoặc test đang fail) và DỪNG, nêu điều kiện thiếu và bước cần quay lại (08/09, hoặc 06 khi test fail).",

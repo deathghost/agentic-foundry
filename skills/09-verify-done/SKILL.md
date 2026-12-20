@@ -31,7 +31,7 @@ model: claude-haiku-5-5
 | Subagent báo xong | `git diff` thấy thay đổi + chạy lại test | Lời báo cáo của subagent |
 
 ## 2. RUN — chạy trong lượt này
-Trước lệnh đầu tiên: ghi `git rev-parse HEAD` và `git status --porcelain`. Cây có thay đổi chưa commit → vẫn chạy, nhưng mã vừa chạy không phải mã ở HEAD: kết quả tối đa là **chưa xác minh** cho HEAD đó; báo user commit rồi chạy lại 08 và 09.
+Trước lệnh đầu tiên: ghi `git rev-parse HEAD` và `git status --porcelain -- . ':!.agentic/sdd'` (file trạng thái của workflow không tính là thay đổi). Cây có thay đổi chưa commit → vẫn chạy, nhưng mã vừa chạy không phải mã ở HEAD: kết quả tối đa là **chưa xác minh** cho HEAD đó; báo user commit rồi chạy lại 08 và 09.
 Chạy trực tiếp từng lệnh, đầy đủ, không dùng kết quả cũ. Chạy **hết** các lệnh dù có lệnh fail giữa chừng.
 
 ## 3. READ — đọc toàn bộ output
@@ -46,7 +46,7 @@ Chạy trực tiếp từng lệnh, đầy đủ, không dùng kết quả cũ. 
 | Lệnh | Exit code | Kết quả (số pass/fail/lỗi) |
 |---|---|---|
 
-**Lưu báo cáo** (mọi lượt, đạt hay không) vào `$(git rev-parse --git-dir)/agentic-sdd/verify-<HEAD7>.md` (`<HEAD7>` = `git rev-parse --short=7 HEAD`) — đây là bằng chứng `10-ship` đọc:
+**Lưu báo cáo** (mọi lượt, đạt hay không) vào `.agentic/sdd/verify-<HEAD7>.md` ở root worktree (`<HEAD7>` = `git rev-parse --short=7 HEAD`) — đây là bằng chứng `10-ship` đọc. Chưa có `.agentic/sdd/.gitignore` → tạo trước, nội dung một dòng `*`: thư mục tự ẩn khỏi git, không bị commit và không làm bẩn cây. Không ghi vào `.git/` (Claude Code và sandbox của Codex chặn).
 ```
 head: <git rev-parse HEAD, đủ 40 ký tự>
 tree: clean | dirty (<số file>)
@@ -56,7 +56,7 @@ rồi bảng trên. `result: pass` chỉ khi `tree: clean` và mọi lệnh exit
 
 - **Tất cả exit 0** → báo hoàn thành kèm bảng trên. Bước tiếp: `10-ship`. Hỏi user có muốn chuyển spec sang `completed` không — chỉ user đổi trạng thái này.
 - **Có lệnh fail** → KHÔNG báo hoàn thành. Với từng lệnh fail: lệnh, exit code, đoạn lỗi chính, dấu vân tay (`<lệnh> | <test/lỗi đầu tiên>`), hướng sửa đề xuất (chỉ mô tả, không áp dụng). Nêu rõ: quay lại 06 để sửa, rồi chạy lại 08 và 09.
-  - **Đếm số lần quay theo doc-id**, tính mọi lần 09 fail dù lệnh fail khác nhau (dấu vân tay chỉ để mô tả lỗi, không để đếm). Đếm từ sổ, không từ trí nhớ: append `verify-cycle <n>/2 | <doc-id> | <dấu vân tay các lệnh fail>` vào `$(git rev-parse --git-dir)/agentic-sdd/<doc-id>/progress.md` (tạo nếu chưa có; sandbox chặn ghi `.git` → `.agentic/sdd/<doc-id>/progress.md`; run-plan-loop dùng `verifyCycles` trong `loop.md`). Ghi sổ và file `verify-<HEAD7>.md` là hai thứ duy nhất 09 được ghi (đều trong git-dir, không thuộc mã); không phải sửa code, test hay config.
+  - **Đếm số lần quay theo doc-id**, tính mọi lần 09 fail dù lệnh fail khác nhau (dấu vân tay chỉ để mô tả lỗi, không để đếm). Đếm từ sổ, không từ trí nhớ: append `verify-cycle <n>/2 | <doc-id> | <dấu vân tay các lệnh fail>` vào `.agentic/sdd/<doc-id>/progress.md` (tạo nếu chưa có; sổ cũ ở `$(git rev-parse --git-dir)/agentic-sdd/<doc-id>/progress.md` nếu có thì đếm cả hai; run-plan-loop dùng `verifyCycles` trong `loop.md`). Ghi sổ và file `verify-<HEAD7>.md` (cùng `.agentic/sdd/.gitignore`) là những thứ duy nhất 09 được ghi (đều trong `.agentic/sdd/`, không thuộc mã); không phải sửa code, test hay config.
   - Lần fail này làm `n` vượt 2 (đã quay 2 lần) → **không** đề xuất quay lại; báo user dừng theo `skills/08-exec-review/references/fix-loop-limits.md` (mục "Báo user khi dừng"), kèm danh sách dấu vân tay của mọi lần fail.
 - **Lệnh không chạy được** (thiếu tool, sandbox/quyền chặn) → ghi **chưa xác minh** kèm lý do. Không coi là đạt, không đổi lệnh hay cấu hình để "cho chạy được".
 

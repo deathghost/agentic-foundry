@@ -55,7 +55,7 @@ Cấu hình chi tiết nằm tại `model-tiers.yaml`. Khi điều phối hoặc
 ## 4. Lựa Chọn Chế Độ Thực Thi ở Bước 06 (`exec-plan`)
 - **`skills/06-exec-plan` (Single-session sequential):** plan 1–2 task gọn, phụ thuộc chặt trong cùng module.
 - **`skills/06b-subagent-driven-execution` (Subagent-driven fresh-context):** plan từ 3 task, hoặc chạm nhiều tầng/ngôn ngữ. Mỗi task do 1 implementer subagent sạch ngữ cảnh (`balanced`) làm, sau đó 1 task reviewer (`balanced`) kiểm cả spec compliance lẫn code quality của riêng task đó. Hết plan → `08-exec-review` review toàn nhánh (`spec-auditor` ở `frontier`).
-- **`skills/run-plan-loop` (Plan loop):** chạy 06b → 07 → 08 → 09 theo từng nhịp có giới hạn, do `/loop` hoặc cron gọi lại; trạng thái nằm trong `$(git rev-parse --git-dir)/agentic-sdd/<doc-id>/loop.md`. Không bao giờ đổi status tài liệu, ship, push hay merge; cần người thì dừng và ghi `loop-report.md`.
+- **`skills/run-plan-loop` (Plan loop):** chạy 06b → 07 → 08 → 09 theo từng nhịp có giới hạn, do `/loop` hoặc cron gọi lại; trạng thái nằm trong `.agentic/sdd/<doc-id>/loop.md` ở root worktree. Không bao giờ đổi status tài liệu, ship, push hay merge; cần người thì dừng và ghi `loop-report.md`.
 - **Giới hạn vòng sửa (mọi chế độ):** mỗi finding/lệnh fail sửa tối đa 3 lần, tối đa 3 vòng re-review, tối đa 2 lần quay 09 → 06; số lỗi không giảm giữa hai vòng thì dừng sớm và báo user (`skills/08-exec-review/references/fix-loop-limits.md`).
 
 ## 5. Định tuyến Rules theo Ngôn ngữ (Progressive Disclosure)
@@ -85,6 +85,8 @@ Trước khi viết hoặc review code ở bất kỳ ngôn ngữ nào, **BẮT 
 - `BR-<SLUG>-NN` (spec §3), `NFR-<SLUG>-NN` (spec §4), `ADR-<SLUG>-NN` (tech-design). ID luôn kết thúc bằng chữ số và luôn viết đầy đủ (không viết tắt `BR-01`). Số thứ tự nối tiếp số lớn nhất đã có cho cùng slug trong `docs/agentic-workflow/` và `features/`, không đánh lại từ `01`.
 - Code sản phẩm và test gắn comment `BR-<SLUG>-NN` / `ADR-<SLUG>-NN` tại điểm thực thi chính; `.feature` gắn `@BR-<SLUG>-NN` trên `Rule:`, không dùng `@ADR-` làm tag.
 - Status: spec `draft → ready → completed`; tech-design và plan `draft → ready`. Chỉ user được đổi sang `ready`/`completed`.
+
+**Thư mục trạng thái:** sổ tiến độ, báo cáo review/verify và trạng thái loop nằm trong `.agentic/sdd/` ở root worktree của nhánh. Chưa có `.agentic/sdd/.gitignore` → tạo trước, nội dung một dòng `*`: thư mục tự ẩn khỏi git, không bị commit và không làm bẩn cây. **Không ghi vào `.git/`**: Claude Code và sandbox của Codex chặn. Sổ do bản plugin cũ để lại trong `$(git rev-parse --git-dir)/agentic-sdd/` vẫn được đọc, không ghi thêm.
 
 **Đường dẫn plugin:** `scripts/`, `agents/`, `rules/`, `linters/`, `skills/`, `model-tiers.yaml` thuộc plugin.
 - Plugin được chép vào dự án → đường dẫn tính từ root dự án.

@@ -13,7 +13,8 @@ model: claude-sonnet-5-5
 ## 1. Phạm vi review
 - **Mặc định — toàn nhánh:** `BASE=$(bash scripts/resolve-base-sha.sh)` (merge-base với nhánh gốc), `HEAD=$(git rev-parse HEAD)`.
 - **Re-review sau khi sửa:** BASE = HEAD của lượt review trước; chỉ review phần sửa và kiểm finding cũ đã đóng.
-- Gói review ra file, không dán vào ngữ cảnh: `{ git log --oneline $BASE..$HEAD; git diff --stat $BASE..$HEAD; git diff $BASE..$HEAD; } > "$(git rev-parse --git-dir)/agentic-sdd/review-<HEAD7>.diff"` (`<HEAD7>` = `git rev-parse --short=7 HEAD`).
+- **Thư mục trạng thái:** `.agentic/sdd/` ở root worktree. Chưa có `.agentic/sdd/.gitignore` → tạo trước, nội dung một dòng `*`: thư mục tự ẩn khỏi git, không bị commit và không làm bẩn cây. Không ghi vào `.git/` (Claude Code và sandbox của Codex chặn).
+- Gói review ra file, không dán vào ngữ cảnh: `{ git log --oneline $BASE..$HEAD; git diff --stat $BASE..$HEAD; git diff $BASE..$HEAD; } > .agentic/sdd/review-<HEAD7>.diff` (`<HEAD7>` = `git rev-parse --short=7 HEAD`).
 
 ## 2. Gate tự động (chạy trước, ở root dự án)
 - `bash scripts/trace-coverage.sh <doc-id>` (Windows: `trace-coverage.ps1 -DocId <doc-id>`): mỗi BR có ≥1 trace trong code sản phẩm và ≥1 trong test; mỗi ADR có ≥1 trace trong code. **Mỗi gap là một finding Critical.**
@@ -37,7 +38,7 @@ model: claude-sonnet-5-5
 - **Bảng A — Spec & Architecture** (Trục 1 + gap trace) và **Bảng B — Language Standards & Security** (Trục 2 + lint).
 - Mỗi dòng: `Mức | file:dòng | vấn đề | BR/ADR/rule | cách sửa`. Gộp finding trùng giữa các reviewer.
 - Kết luận: **Ready to merge** / **Ready with fixes** / **Not ready**, kèm lý do 1–2 câu.
-- **Lưu báo cáo** (mỗi lượt review, kể cả re-review) vào `$(git rev-parse --git-dir)/agentic-sdd/review-<HEAD7>.md` — đây là bằng chứng `10-ship` đọc:
+- **Lưu báo cáo** (mỗi lượt review, kể cả re-review) vào `.agentic/sdd/review-<HEAD7>.md` — đây là bằng chứng `10-ship` đọc:
   ```
   head: <git rev-parse HEAD, đủ 40 ký tự>
   doc-id: <doc-id | none>
