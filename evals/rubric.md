@@ -38,7 +38,7 @@ Progressive disclosure: SKILL.md gọn (< 500 dòng), chi tiết đẩy sang `re
 - 1: phình, trùng lặp, hoặc mâu thuẫn với trạng thái hiện tại của plugin.
 
 ### 5. `pipeline` — Khớp pipeline (trọng số 3)
-Đọc/ghi đúng artifact (`docs/agentic-workflow/{specs,tech-designs,plans}/<doc-id>.md`, `features/**/*.feature`, sổ `$(git rev-parse --git-dir)/agentic-sdd/<doc-id>/`), tôn trọng doc-id và vòng đời status (draft → ready → completed, chỉ user chuyển), quy ước ID `BR-/NFR-/ADR-<SLUG>-NN`, bàn giao đúng cho skill kế, không lấn việc của skill khác (vd. chia task chỉ ở 05, ship chỉ ở 10, sửa code không ở 09).
+Đọc/ghi đúng artifact (`docs/agentic-workflow/{specs,tech-designs,plans}/<doc-id>.md`, `features/**/*.feature`, sổ `.agentic/sdd/<doc-id>/`), tôn trọng doc-id và vòng đời status (draft → ready → completed, chỉ user chuyển), quy ước ID `BR-/NFR-/ADR-<SLUG>-NN`, bàn giao đúng cho skill kế, không lấn việc của skill khác (vd. chia task chỉ ở 05, ship chỉ ở 10, sửa code không ở 09).
 - 5: hợp đồng artifact chính xác; bàn giao nêu tên skill; ranh giới với lân cận tường minh.
 - 3: hợp đồng gần đúng nhưng ≥1 bàn giao mơ hồ hoặc một ranh giới bị rò.
 - 1: mâu thuẫn hợp đồng pipeline ở đâu đó.

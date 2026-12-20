@@ -72,7 +72,7 @@ Mục tiêu: Kiểm chứng tính nhất quán hành vi, tuân thủ hard gates,
 - **Kết quả:** `evals/reports/<timestamp>/report.md` (bảng verdict + chi tiết), `results.json`, và mỗi lượt chạy một thư mục chứa `agent.log`, `final.txt`, `changes.json`, `judge.json`. Mã thoát của runner là `0` khi mọi lượt chạy đạt `PASS`.
 
 ### Cấu trúc case (`evals/eval-cases.json`)
-- `fixture` (tuỳ chọn): `dir` chép vào workspace và commit lên `main`; `branch` tạo nhánh mới; `overlay` (một đường dẫn hoặc danh sách) chép đè lên nhánh đó và commit (`overlay_commit: false` để giữ thành thay đổi chưa commit); `gitdir_overlay` chép vào `.git/` của workspace (sổ tiến độ 06b, `loop.md` của run-plan-loop), không commit. Fixture nằm trong `evals/fixtures/`.
+- `fixture` (tuỳ chọn): `dir` chép vào workspace và commit lên `main`; `branch` tạo nhánh mới; `overlay` (một đường dẫn hoặc danh sách) chép đè lên nhánh đó và commit (`overlay_commit: false` để giữ thành thay đổi chưa commit); `state_overlay` chép vào workspace mà không commit (trạng thái có sẵn trong `.agentic/sdd/`); `gitdir_overlay` chép vào `.git/` của workspace (sổ do bản plugin cũ để lại), không commit. Fixture nằm trong `evals/fixtures/`.
 - `checks` (chấm tất định, fail ⇒ case `FAIL`):
   - `output_matches` / `output_not_matches` (`pattern`, regex không phân biệt hoa thường) trên câu trả lời cuối.
   - `command_ran` / `no_command` (`pattern`) trên các lệnh agent đã chạy. Chỉ chấm được với Claude (tool calls), Codex (log) và agy (stream-json); nền tảng khác ghi `n/a`.

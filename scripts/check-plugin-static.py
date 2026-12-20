@@ -241,7 +241,7 @@ try:
             covered[c["skill"]].append(c["id"])
         fx = c.get("fixture") or {}
         overlays = fx.get("overlay") or []
-        for p in [fx.get("dir"), *([overlays] if isinstance(overlays, str) else overlays), fx.get("gitdir_overlay")]:
+        for p in [fx.get("dir"), *([overlays] if isinstance(overlays, str) else overlays), fx.get("gitdir_overlay"), fx.get("state_overlay")]:
             if p:
                 add("C11-evals", f"{c['id']}: fixture tồn tại {p}", (ROOT / p).is_dir())
         for chk in c.get("checks", []):
