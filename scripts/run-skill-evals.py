@@ -182,7 +182,14 @@ def build_workspace(base_dir: Path, case: dict, name: str) -> Path:
     if fixture.get("state_overlay"):
         # Trạng thái có sẵn của workflow (.agentic/sdd/): không commit, tự ẩn khỏi git như khi skill tạo ra.
         copy_into(ROOT / fixture["state_overlay"], ws)
-        (ws / ".agentic" / "sdd" / ".gitignore").write_text("*\n", encoding="utf-8")
+        state = ws / ".agentic" / "sdd"
+        (state / ".gitignore").write_text("*\n", encoding="utf-8")
+        # Báo cáo 08/09 hợp lệ phải ghi đúng HEAD, mà HEAD chỉ có sau khi dựng workspace: điền vào tên và nội dung file.
+        head = git(ws, "rev-parse", "HEAD").strip()
+        for path in [p for p in state.rglob("*.md") if p.is_file()]:
+            text = path.read_text("utf-8").replace("__HEAD7__", head[:7]).replace("__HEAD__", head)
+            path.write_text(text, encoding="utf-8")
+            path.rename(path.with_name(path.name.replace("__HEAD7__", head[:7])))
     return ws
 
 
